@@ -72,7 +72,7 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="w-full space-y-5">
       {/* Header Tuần gọn */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -120,7 +120,7 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-700 hover:bg-violet-100 text-xs font-semibold cursor-pointer"
             >
               <Sparkles size={14} />
-              Gửi Antigravity soạn tuần
+              Gửi AI soạn tuần
             </button>
             <button
               type="button"

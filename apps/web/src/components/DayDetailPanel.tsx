@@ -69,7 +69,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="w-full space-y-5">
       {/* Header Kế hoạch ngày */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -184,7 +184,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
             >
               <Sparkles size={14} />
-              Nhờ Antigravity soạn chi tiết
+              Nhờ AI soạn chi tiết
             </button>
           </div>
         )}

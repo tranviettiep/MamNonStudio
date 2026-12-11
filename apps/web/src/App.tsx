@@ -524,7 +524,7 @@ export const App: React.FC = () => {
                     targetThemeId: t.id,
                     payload: { themeName: t.themeName, weekCount: t.weekCount },
                   });
-                  showToast("Đã gửi yêu cầu soạn chủ đề sang Antigravity!");
+                  showToast("Đã gửi yêu cầu soạn chủ đề sang AI!");
                 }}
               />
             ) : selectedWeek && selection?.kind === "week" ? (
@@ -559,7 +559,7 @@ export const App: React.FC = () => {
                       weekNumber: w.weekNumber,
                     },
                   });
-                  showToast("Đã gửi yêu cầu soạn Kế hoạch tuần sang Antigravity!");
+                  showToast("Đã gửi yêu cầu soạn Kế hoạch tuần sang AI!");
                 }}
               />
             ) : selectedWeek && selectedDay && selection?.kind === "day" ? (
@@ -606,7 +606,7 @@ export const App: React.FC = () => {
                       date: d.date,
                     },
                   });
-                  showToast("Đã gửi yêu cầu soạn Giáo án chi tiết sang Antigravity!");
+                  showToast("Đã gửi yêu cầu soạn Giáo án chi tiết sang AI!");
                 }}
               />
             ) : selectedLesson ? (
@@ -636,7 +636,7 @@ export const App: React.FC = () => {
                     targetLessonId: l.id,
                     payload: { topic: l.topic, instruction },
                   });
-                  showToast("Đã gửi yêu cầu nâng cấp giáo án sang Antigravity!");
+                  showToast("Đã gửi yêu cầu nâng cấp giáo án sang AI!");
                 }}
                 onRequestAiAsset={async (l, mode) => {
                   await enqueueAiRequest({
@@ -657,7 +657,7 @@ export const App: React.FC = () => {
                       : mode === "create_slide"
                         ? "Slide 16:9"
                         : "Phiếu bài tập A4";
-                  showToast(`Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang Antigravity!`);
+                  showToast(`Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang AI!`);
                 }}
                 onUploadFile={async (file, lessonId) => {
                   await uploadTeachingFile({ userId, file, lessonId });

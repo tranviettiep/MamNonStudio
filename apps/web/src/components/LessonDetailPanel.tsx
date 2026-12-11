@@ -99,7 +99,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="w-full space-y-5">
       {/* Header Giáo án */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,7 +210,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
               }}
               className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold cursor-pointer"
             >
-              Gửi sang Antigravity
+              Gửi sang AI
             </button>
           </div>
         )}

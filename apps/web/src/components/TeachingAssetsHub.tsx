@@ -240,7 +240,7 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
       {/* Lưới thẻ học liệu */}
       {filtered.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-xs text-slate-400">
-          Chưa có học liệu nào trong mục này. Cô bấm nút tạo nhanh ở phía trên hoặc nhờ Antigravity sinh trực tiếp từ Giáo án nhé!
+          Chưa có học liệu nào trong mục này. Cô bấm nút tạo nhanh ở phía trên hoặc nhờ AI sinh trực tiếp từ Giáo án nhé!
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
