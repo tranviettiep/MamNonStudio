@@ -1,0 +1,78 @@
+{
+  "themeLeakageRules": [
+    {
+      "themeGroup": "nghề nghiệp",
+      "ownerPatterns": ["nghề nghiệp", "nghề", "chú bộ đội", "bác sĩ", "nông dân", "công an"],
+      "leakPhrases": [
+        "chủ đề nghề nghiệp",
+        "nhận biết nghề nghiệp",
+        "dụng cụ và sản phẩm của nghề",
+        "nghề sản xuất"
+      ]
+    },
+    {
+      "themeGroup": "trường mầm non",
+      "ownerPatterns": ["trường mầm non", "cô giáo", "bạn bè", "lớp học", "ngôi trường"],
+      "leakPhrases": [
+        "chủ đề cô giáo và các bạn",
+        "tranh về trường mầm non",
+        "tranh về trường mn",
+        "xây trường mầm non"
+      ]
+    },
+    {
+      "themeGroup": "giao thông",
+      "ownerPatterns": ["giao thông", "phương tiện", "ô tô", "tàu hỏa", "xe đạp", "lái xe"],
+      "leakPhrases": [
+        "phương tiện giao thông",
+        "trung tâm đào tạo lái xe",
+        "chú tài xế",
+        "chú phi công"
+      ]
+    },
+    {
+      "themeGroup": "thực vật",
+      "ownerPatterns": ["thực vật", "cây xanh", "hoa", "quả", "rau", "vườn"],
+      "leakPhrases": [
+        "chủ đề thực vật",
+        "cấu tạo các loại quả",
+        "giá trị dinh dưỡng của một số loại quả"
+      ]
+    },
+    {
+      "themeGroup": "bản thân",
+      "ownerPatterns": ["bản thân", "cơ thể", "giác quan", "tay phải", "tay trái"],
+      "leakPhrases": [
+        "chủ đề bản thân",
+        "các bộ phận trên cơ thể"
+      ]
+    }
+  ],
+  "objectMismatchPairs": [
+    {
+      "topicTerms": ["cây đỗ", "hạt đỗ"],
+      "conflictingTerms": ["cây ngô", "có bắp"],
+      "reason": "Đề tài về cây đỗ nhưng nội dung có dấu hiệu sót từ cây ngô/bắp."
+    },
+    {
+      "topicTerms": ["cây cau"],
+      "conflictingTerms": ["cây đu đủ"],
+      "reason": "Đề tài về cây cau nhưng nội dung có dấu hiệu sót từ cây đu đủ."
+    },
+    {
+      "topicTerms": ["con mèo", "vẽ con mèo"],
+      "conflictingTerms": ["con gà trống", "mình gà"],
+      "reason": "Đề tài về con mèo nhưng nội dung có dấu hiệu sót từ con gà trống."
+    },
+    {
+      "topicTerms": ["dưới nước", "con cá", "con cua"],
+      "conflictingTerms": ["sống trong rừng", "động vật hoang dã", "đốt phá rừng", "khám phá khu rừng"],
+      "reason": "Đề tài về động vật sống dưới nước nhưng nội dung còn sót chi tiết động vật sống trong rừng."
+    },
+    {
+      "topicTerms": ["ổ gà", "thiết kế ổ gà"],
+      "conflictingTerms": ["cấu tạo các loại quả", "một số loại quả"],
+      "reason": "Đề tài thiết kế ổ gà nhưng nội dung còn sót chi tiết về các loại quả."
+    }
+  ]
+}

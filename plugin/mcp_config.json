@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mamnon_studio": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/server.mjs",
+        "--data_dir=${PLUGIN_DATA}",
+        "--app_html=${PLUGIN_ROOT}/dist/app.html"
+      ]
+    }
+  }
+}

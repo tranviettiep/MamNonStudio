@@ -1,0 +1,27 @@
+name: Supabase Keep-Alive (Chong ngu sau 7 ngay)
+
+on:
+  schedule:
+    # Chay 02:00 UTC moi 4 ngay (09:00 gio Viet Nam) de du an Supabase Free khong bi auto-pause
+    - cron: "0 2 */4 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth Health & REST endpoint
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://pfolsfadcmtbjnydvrpq.supabase.co' }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_hETO5FxXym8HbS7ulMMb1A_Z-Xvb6el' }}
+        run: |
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/auth/v1/health")
+          echo "Supabase Auth Health HTTP status: $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 400 ]; then
+            exit 1
+          fi
+          curl -sS -o /dev/null -w "REST ping status: %{http_code}\n" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/"

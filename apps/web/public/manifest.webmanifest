@@ -1,0 +1,10 @@
+{
+  "name": "MamNonStudio — Sổ tay Giáo án & Trò chơi Mầm non",
+  "short_name": "MamNonStudio",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#f97316",
+  "lang": "vi"
+}

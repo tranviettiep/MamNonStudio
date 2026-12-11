@@ -1,0 +1,757 @@
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import {
+  BookOpen,
+  Gamepad2,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import {
+  DEFAULT_CLASS_PROFILE,
+  type AttendanceRecord,
+  type ClassProfile,
+  type DayPlan,
+  type LessonPlan,
+  type SchoolYear,
+  type Student,
+  type StudentAssessment,
+  type TeachingAsset,
+  type ThemePlan,
+  type WeekPlan,
+} from "@mamnonstudio/shared";
+import type { LessonConfig } from "@mamnonstudio/game-engine";
+import { AcademicYearSidebar, type SelectionTarget } from "./components/AcademicYearSidebar";
+import { AuthGate } from "./components/AuthGate";
+import { ClassroomHub } from "./components/ClassroomHub";
+import { CreateThemeModal } from "./components/CreateThemeModal";
+import { DayDetailPanel } from "./components/DayDetailPanel";
+import { LessonDetailPanel } from "./components/LessonDetailPanel";
+import { SchoolYearModal } from "./components/SchoolYearModal";
+import { SlidePresenterModal } from "./components/SlidePresenterModal";
+import { TeachingAssetsHub } from "./components/TeachingAssetsHub";
+import { ThemeDetailPanel } from "./components/ThemeDetailPanel";
+import { WeekDetailPanel } from "./components/WeekDetailPanel";
+import { WorksheetViewerModal } from "./components/WorksheetViewerModal";
+import {
+  createLessonForDay,
+  createTheme,
+  deleteTheme,
+  enqueueAiRequest,
+  loadWorkspace,
+  reorderScheduledTheme,
+  saveDayPlan,
+  saveLesson,
+  saveProfile,
+  saveSchoolYearAndRecalculate,
+  saveTheme,
+  saveWeek,
+  seedStandard35WeekYear,
+  toggleThemeScheduled,
+} from "./lib/api";
+import {
+  createTeachingAsset,
+  deleteTeachingAsset,
+  loadTeachingAssets,
+  updateTeachingAsset,
+  uploadTeachingFile,
+} from "./lib/assets-api";
+import {
+  addStudentsBulk,
+  deleteAssessment,
+  deleteStudent,
+  loadClassroomData,
+  saveAssessment,
+  saveDailyAttendanceAndSyncDiary,
+  saveStudent,
+} from "./lib/classroom-api";
+import { supabase } from "./lib/supabase";
+
+const LazyMamNonGamePlayer = lazy(() =>
+  import("@mamnonstudio/game-engine").then((m) => ({ default: m.MamNonGamePlayer })),
+);
+
+type ModuleSection = "notebook" | "media" | "classroom";
+
+export const App: React.FC = () => {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [profile, setProfile] = useState<ClassProfile>(DEFAULT_CLASS_PROFILE);
+  const [schoolYear, setSchoolYear] = useState<SchoolYear | null>(null);
+  const [themes, setThemes] = useState<ThemePlan[]>([]);
+  const [weeks, setWeeks] = useState<WeekPlan[]>([]);
+  const [lessons, setLessons] = useState<LessonPlan[]>([]);
+  const [assets, setAssets] = useState<TeachingAsset[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
+
+  const [activeGameAsset, setActiveGameAsset] = useState<TeachingAsset | null>(null);
+  const [activeSlideAsset, setActiveSlideAsset] = useState<TeachingAsset | null>(null);
+  const [activeWorksheetAsset, setActiveWorksheetAsset] = useState<TeachingAsset | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [section, setSection] = useState<ModuleSection>("notebook");
+  const [selection, setSelection] = useState<SelectionTarget | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [createThemeScheduled, setCreateThemeScheduled] = useState<boolean | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3500);
+  }, []);
+
+  // Auth lifecycle
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthReady(true);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const userId = session?.user?.id;
+
+  const refreshWorkspace = useCallback(async () => {
+    if (!userId) return;
+    setLoading(true);
+    try {
+      const [data, loadedAssets, classroom] = await Promise.all([
+        loadWorkspace(userId),
+        loadTeachingAssets(userId),
+        loadClassroomData(userId),
+      ]);
+      setProfile(data.profile);
+      setSchoolYear(data.schoolYear);
+      setThemes(data.themes);
+      setWeeks(data.weeks);
+      setLessons(data.lessons);
+      setAssets(loadedAssets);
+      setStudents(classroom.students);
+      setAttendanceRecords(classroom.attendanceRecords);
+      setAssessments(classroom.assessments);
+      setSelection((prev) => {
+        if (prev) return prev;
+        const firstTheme = data.themes.find((t) => t.orderIndex !== null) ?? data.themes[0];
+        return firstTheme ? { kind: "theme", themeId: firstTheme.id } : null;
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không tải được dữ liệu sổ tay.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, showToast]);
+
+  useEffect(() => {
+    if (userId) {
+      void refreshWorkspace();
+    }
+  }, [userId, refreshWorkspace]);
+
+  // Supabase Realtime: tự cập nhật khi Antigravity MCP Server ghi dữ liệu mới
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`mamnon-sync-${userId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "themes" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "weeks" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "day_plans" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "lessons" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "teaching_assets" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "students" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "attendance_records" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "student_assessments" }, () => {
+        void refreshWorkspace();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, refreshWorkspace]);
+
+  const lessonsById = useMemo(
+    () => Object.fromEntries(lessons.map((l) => [l.id, l])),
+    [lessons],
+  );
+
+  const selectedTheme = useMemo(
+    () => (selection?.kind === "theme" ? themes.find((t) => t.id === selection.themeId) ?? null : null),
+    [selection, themes],
+  );
+
+  const selectedWeek = useMemo(() => {
+    if (!selection) return null;
+    if (selection.kind === "week" || selection.kind === "day") {
+      return weeks.find((w) => w.id === selection.weekId) ?? null;
+    }
+    return null;
+  }, [selection, weeks]);
+
+  const selectedDay = useMemo(() => {
+    if (selection?.kind !== "day" || !selectedWeek) return null;
+    return selectedWeek.days.find((d) => d.id === selection.dayId) ?? null;
+  }, [selection, selectedWeek]);
+
+  const selectedLesson = useMemo(() => {
+    if (selection?.kind !== "lesson") return null;
+    return lessons.find((l) => l.id === selection.lessonId) ?? null;
+  }, [selection, lessons]);
+
+  if (!authReady) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-slate-50 text-slate-400">
+        <Loader2 size={24} className="animate-spin" />
+      </div>
+    );
+  }
+
+  if (!session || !userId) {
+    return <AuthGate />;
+  }
+
+  const handleSeedStandardYear = async () => {
+    setSeeding(true);
+    try {
+      await seedStandard35WeekYear(userId, profile);
+      await refreshWorkspace();
+      showToast("Đã khởi tạo trọn khung 11 chủ đề chuẩn năm học (35 tuần)!");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Không thể khởi tạo khung 35 tuần.");
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  return (
+    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
+      {/* Topbar gọn sạch */}
+      <header className="h-14 shrink-0 bg-white border-b border-slate-200/90 px-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
+            <BookOpen size={17} />
+          </div>
+          <div className="min-w-0 hidden sm:block">
+            <div className="text-sm font-bold text-slate-900 leading-tight truncate">
+              MamNonStudio
+            </div>
+            <div className="text-[11px] text-slate-500 truncate">
+              {profile.className} • {profile.schoolName}
+            </div>
+          </div>
+
+          {/* 3 phân hệ của ứng dụng hợp nhất */}
+          <nav className="ml-2 flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setSection("notebook")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                section === "notebook"
+                  ? "bg-white text-orange-700 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <BookOpen size={14} />
+              Sổ giáo án
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection("media")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                section === "media"
+                  ? "bg-white text-orange-700 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Gamepad2 size={14} />
+              <span className="hidden md:inline">Trò chơi & Slide</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection("classroom")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                section === "classroom"
+                  ? "bg-white text-orange-700 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <Users size={14} />
+              <span className="hidden md:inline">Điểm danh & Đánh giá</span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            title="Đồng bộ dữ liệu mới nhất"
+            className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin text-orange-500" : ""} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <Settings size={14} />
+            <span className="hidden sm:inline">Năm học</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void supabase.auth.signOut()}
+            title="Đăng xuất"
+            className="p-2 rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </header>
+
+      {/* Thông báo nhanh */}
+      {toast && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* Nội dung chính */}
+      {section === "notebook" ? (
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+          {/* Panel trái: Cây 3 cấp Chủ đề -> Tuần -> Ngày + Kho chưa xếp lịch */}
+          <AcademicYearSidebar
+            schoolYear={schoolYear}
+            themes={themes}
+            weeks={weeks}
+            lessons={lessons}
+            selection={selection}
+            onSelect={setSelection}
+            onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
+            onReorderTheme={async (themeId, dir) => {
+              await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
+              await refreshWorkspace();
+              showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
+            }}
+            onToggleSchedule={async (t, schedule) => {
+              await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+              await refreshWorkspace();
+              showToast(
+                schedule
+                  ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
+                  : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
+              );
+            }}
+          />
+
+          {/* Vùng làm việc chính bên phải (Chỉ hiện 1 thực thể đang chọn) */}
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+            {themes.length === 0 && !loading ? (
+              <div className="max-w-xl mx-auto mt-12 bg-white rounded-3xl border border-slate-200/90 p-8 text-center space-y-4 shadow-sm">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
+                  <Sparkles size={28} />
+                </div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  Chào mừng cô đến với Sổ tay 35 tuần!
+                </h2>
+                <p className="text-sm text-slate-500 leading-relaxed">
+                  Bấm 1 chạm để khởi tạo sẵn khung <strong>11 chủ đề chuẩn năm học (35 tuần, từ tháng 9 đến hết tháng 5)</strong> theo đúng bố cục màu sắc trực quan ở bảng bên phải. Cô luôn có thể chỉnh ngày, đổi thứ tự hoặc thêm chủ đề soạn trước bất kỳ lúc nào.
+                </p>
+                <button
+                  type="button"
+                  disabled={seeding}
+                  onClick={() => void handleSeedStandardYear()}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-orange-200 cursor-pointer"
+                >
+                  {seeding ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {seeding ? "Đang tạo 11 chủ đề & 35 tuần..." : "Khởi tạo khung 35 tuần chuẩn năm học"}
+                </button>
+              </div>
+            ) : selectedTheme ? (
+              <ThemeDetailPanel
+                theme={selectedTheme}
+                weeks={weeks.filter((w) => w.themeId === selectedTheme.id)}
+                profile={profile}
+                onSave={async (updated) => {
+                  await saveTheme(userId, updated);
+                  await refreshWorkspace();
+                  showToast("Đã lưu Kế hoạch chủ đề.");
+                }}
+                onDelete={async (id) => {
+                  await deleteTheme(userId, id, schoolYear, themes, weeks);
+                  setSelection(null);
+                  await refreshWorkspace();
+                  showToast("Đã xóa chủ đề và cập nhật lại lịch năm học.");
+                }}
+                onToggleSchedule={async (t, schedule) => {
+                  await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+                  await refreshWorkspace();
+                  showToast(schedule ? "Đã đưa chủ đề vào lịch 35 tuần." : "Đã chuyển chủ đề sang kho chưa xếp lịch.");
+                }}
+                onSelectWeek={(weekId) =>
+                  setSelection({ kind: "week", themeId: selectedTheme.id, weekId })
+                }
+                onRequestAi={async (t) => {
+                  await enqueueAiRequest({
+                    userId,
+                    mode: "create_theme",
+                    targetThemeId: t.id,
+                    payload: { themeName: t.themeName, weekCount: t.weekCount },
+                  });
+                  showToast("Đã gửi yêu cầu soạn chủ đề sang Antigravity!");
+                }}
+              />
+            ) : selectedWeek && selection?.kind === "week" ? (
+              <WeekDetailPanel
+                week={selectedWeek}
+                lessonsById={lessonsById}
+                profile={profile}
+                onSave={async (updated) => {
+                  await saveWeek(userId, updated);
+                  await refreshWorkspace();
+                  showToast("Đã lưu Kế hoạch tuần.");
+                }}
+                onSelectDay={(dayId) =>
+                  setSelection({
+                    kind: "day",
+                    themeId: selectedWeek.themeId,
+                    weekId: selectedWeek.id,
+                    dayId,
+                  })
+                }
+                onSelectLesson={(lessonId, dayId) =>
+                  setSelection({ kind: "lesson", lessonId, weekId: selectedWeek.id, dayId })
+                }
+                onRequestAi={async (w) => {
+                  await enqueueAiRequest({
+                    userId,
+                    mode: "create_week",
+                    targetWeekId: w.id,
+                    payload: {
+                      themeName: w.themeName,
+                      branchName: w.branchName,
+                      weekNumber: w.weekNumber,
+                    },
+                  });
+                  showToast("Đã gửi yêu cầu soạn Kế hoạch tuần sang Antigravity!");
+                }}
+              />
+            ) : selectedWeek && selectedDay && selection?.kind === "day" ? (
+              <DayDetailPanel
+                week={selectedWeek}
+                day={selectedDay}
+                linkedLesson={
+                  selectedDay.learningActivity.lessonId
+                    ? lessonsById[selectedDay.learningActivity.lessonId] ?? null
+                    : null
+                }
+                profile={profile}
+                onSaveDay={async (updatedDay: DayPlan) => {
+                  await saveDayPlan(userId, updatedDay);
+                  await refreshWorkspace();
+                  showToast("Đã lưu Kế hoạch ngày.");
+                }}
+                onOpenOrCreateLesson={async (w, d) => {
+                  if (d.learningActivity.lessonId && lessonsById[d.learningActivity.lessonId]) {
+                    setSelection({
+                      kind: "lesson",
+                      lessonId: d.learningActivity.lessonId,
+                      weekId: w.id,
+                      dayId: d.id,
+                    });
+                    return;
+                  }
+                  const created = await createLessonForDay(userId, w, d, profile);
+                  await refreshWorkspace();
+                  setSelection({ kind: "lesson", lessonId: created.id, weekId: w.id, dayId: d.id });
+                  showToast("Đã tạo Giáo án chi tiết mới.");
+                }}
+                onRequestAiLesson={async (w, d) => {
+                  await enqueueAiRequest({
+                    userId,
+                    mode: "create_lesson",
+                    targetWeekId: w.id,
+                    targetDayId: d.id,
+                    payload: {
+                      themeName: w.themeName,
+                      branchName: w.branchName,
+                      domain: d.learningActivity.domain,
+                      topic: d.learningActivity.topic,
+                      date: d.date,
+                    },
+                  });
+                  showToast("Đã gửi yêu cầu soạn Giáo án chi tiết sang Antigravity!");
+                }}
+              />
+            ) : selectedLesson ? (
+              <LessonDetailPanel
+                lesson={selectedLesson}
+                profile={profile}
+                assets={assets.filter((a) => a.lessonId === selectedLesson.id)}
+                onSave={async (updated) => {
+                  await saveLesson(userId, updated);
+                  await refreshWorkspace();
+                  showToast("Đã lưu Giáo án chi tiết.");
+                }}
+                onBackToDay={
+                  selection?.kind === "lesson" && selection.weekId && selection.dayId
+                    ? () =>
+                        setSelection({
+                          kind: "day",
+                          weekId: selection.weekId!,
+                          dayId: selection.dayId!,
+                        })
+                    : undefined
+                }
+                onRequestAiRevise={async (l, instruction) => {
+                  await enqueueAiRequest({
+                    userId,
+                    mode: "revise_lesson",
+                    targetLessonId: l.id,
+                    payload: { topic: l.topic, instruction },
+                  });
+                  showToast("Đã gửi yêu cầu nâng cấp giáo án sang Antigravity!");
+                }}
+                onRequestAiAsset={async (l, mode) => {
+                  await enqueueAiRequest({
+                    userId,
+                    mode,
+                    targetLessonId: l.id,
+                    targetDayId: l.dayId,
+                    payload: {
+                      topic: l.topic,
+                      themeName: l.themeName,
+                      branchName: l.branchName,
+                      domain: l.domain,
+                    },
+                  });
+                  const label =
+                    mode === "create_game"
+                      ? "Trò chơi 12 chặng"
+                      : mode === "create_slide"
+                        ? "Slide 16:9"
+                        : "Phiếu bài tập A4";
+                  showToast(`Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang Antigravity!`);
+                }}
+                onUploadFile={async (file, lessonId) => {
+                  await uploadTeachingFile({ userId, file, lessonId });
+                  await refreshWorkspace();
+                  showToast(`Đã tải lên tệp "${file.name}" gắn vào bài dạy!`);
+                }}
+                onLaunchGame={(a) => setActiveGameAsset(a)}
+                onLaunchSlide={(a) => setActiveSlideAsset(a)}
+                onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
+              />
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-slate-400">
+                Chọn một Chủ đề, Tuần hoặc Ngày ở bảng bên phải để bắt đầu làm việc.
+              </div>
+            )}
+          </main>
+        </div>
+      ) : section === "media" ? (
+        <div className="flex-1 overflow-y-auto">
+          <TeachingAssetsHub
+            profile={profile}
+            assets={assets}
+            lessons={lessons}
+            onCreateAsset={async (params) => {
+              const created = await createTeachingAsset({ userId, ...params });
+              await refreshWorkspace();
+              showToast(`Đã tạo học liệu "${created.title}".`);
+              return created;
+            }}
+            onUploadFile={async (file, lessonId) => {
+              await uploadTeachingFile({ userId, file, lessonId });
+              await refreshWorkspace();
+              showToast(`Đã tải lên tệp "${file.name}".`);
+            }}
+            onDeleteAsset={async (asset) => {
+              await deleteTeachingAsset(userId, asset);
+              await refreshWorkspace();
+              showToast(`Đã xóa học liệu "${asset.title}".`);
+            }}
+            onLaunchGame={(a) => setActiveGameAsset(a)}
+            onLaunchSlide={(a) => setActiveSlideAsset(a)}
+            onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
+          />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto">
+          <ClassroomHub
+            profile={profile}
+            schoolYear={schoolYear}
+            themes={themes}
+            weeks={weeks}
+            students={students}
+            attendanceRecords={attendanceRecords}
+            assessments={assessments}
+            onAddStudentsBulk={async (rawLines) => {
+              const count = await addStudentsBulk(
+                userId,
+                schoolYear?.id ?? null,
+                rawLines,
+                students.length + 1,
+              );
+              await refreshWorkspace();
+              showToast(`Đã thêm ${count} trẻ vào danh sách lớp!`);
+            }}
+            onSaveStudent={async (student) => {
+              await saveStudent(userId, student, schoolYear?.id ?? null);
+              await refreshWorkspace();
+              showToast(`Đã lưu thông tin bé "${student.fullName}".`);
+            }}
+            onDeleteStudent={async (studentId) => {
+              await deleteStudent(userId, studentId);
+              await refreshWorkspace();
+              showToast("Đã xóa trẻ khỏi danh sách lớp.");
+            }}
+            onSaveDailyAttendance={async ({ attendanceDate, records, matchingDayPlan }) => {
+              const res = await saveDailyAttendanceAndSyncDiary({
+                userId,
+                attendanceDate,
+                students,
+                records,
+                matchingDayPlan,
+              });
+              await refreshWorkspace();
+              showToast(
+                res.syncedDayPlan
+                  ? "Đã lưu điểm danh và tự động đổ Sĩ số/Vắng/Lý do sang mục VI. Nhật ký ngày!"
+                  : "Đã lưu bảng điểm danh ngày!",
+              );
+            }}
+            onSaveAssessment={async (params) => {
+              await saveAssessment({ userId, ...params });
+              await refreshWorkspace();
+              showToast("Đã lưu đánh giá trẻ.");
+            }}
+            onDeleteAssessment={async (assessmentId) => {
+              await deleteAssessment(userId, assessmentId);
+              await refreshWorkspace();
+              showToast("Đã xóa nhận xét.");
+            }}
+          />
+        </div>
+      )}
+
+      {/* Trình chơi Trò chơi 12 chặng toàn màn hình (Code-split lazy load) */}
+      {activeGameAsset && (activeGameAsset.payload.config as LessonConfig | undefined) && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-sky-50 flex flex-col items-center justify-center gap-3 text-slate-600">
+              <Loader2 size={32} className="animate-spin text-orange-500" />
+              <div className="text-sm font-bold">Đang mở Sân chơi 12 chặng...</div>
+            </div>
+          }
+        >
+          <LazyMamNonGamePlayer
+            initialLesson={activeGameAsset.payload.config as LessonConfig}
+            onSaveLesson={async (updatedConfig) => {
+              await updateTeachingAsset(userId, activeGameAsset.id, {
+                title: `Trò chơi 12 chặng: ${updatedConfig.title}`,
+                payload: { ...activeGameAsset.payload, config: updatedConfig },
+              });
+              await refreshWorkspace();
+              showToast("Đã lưu thay đổi trò chơi lên Supabase!");
+            }}
+            onExit={() => setActiveGameAsset(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* Trình chiếu Slide HTML 16:9 */}
+      {activeSlideAsset && (
+        <SlidePresenterModal
+          asset={activeSlideAsset}
+          onClose={() => setActiveSlideAsset(null)}
+          onSaveHtml={async (id, html) => {
+            await updateTeachingAsset(userId, id, {
+              payload: { ...activeSlideAsset.payload, html },
+            });
+            await refreshWorkspace();
+            showToast("Đã lưu nội dung Slide 16:9!");
+          }}
+        />
+      )}
+
+      {/* Trình xem & In Phiếu bài tập A4 */}
+      {activeWorksheetAsset && (
+        <WorksheetViewerModal
+          asset={activeWorksheetAsset}
+          onClose={() => setActiveWorksheetAsset(null)}
+          onSaveHtml={async (id, html) => {
+            await updateTeachingAsset(userId, id, {
+              payload: { ...activeWorksheetAsset.payload, html },
+            });
+            await refreshWorkspace();
+            showToast("Đã lưu Phiếu bài tập A4!");
+          }}
+        />
+      )}
+
+      {/* Modals */}
+      {createThemeScheduled !== null && (
+        <CreateThemeModal
+          defaultScheduled={createThemeScheduled}
+          onClose={() => setCreateThemeScheduled(null)}
+          onSubmit={async (form) => {
+            const newId = await createTheme({
+              userId,
+              schoolYear,
+              profile,
+              ...form,
+              existingThemes: themes,
+              existingWeeks: weeks,
+            });
+            await refreshWorkspace();
+            setSelection({ kind: "theme", themeId: newId });
+            showToast(`Đã tạo chủ đề "${form.themeName}".`);
+          }}
+        />
+      )}
+
+      {settingsOpen && (
+        <SchoolYearModal
+          profile={profile}
+          schoolYear={schoolYear}
+          onClose={() => setSettingsOpen(false)}
+          onSave={async (nextProfile, nextYear) => {
+            await saveProfile(userId, nextProfile);
+            if (nextYear) {
+              await saveSchoolYearAndRecalculate(userId, nextYear, themes, weeks);
+            }
+            await refreshWorkspace();
+            showToast("Đã lưu thông tin lớp và tự động tính lại lịch 35 tuần!");
+          }}
+        />
+      )}
+    </div>
+  );
+};
