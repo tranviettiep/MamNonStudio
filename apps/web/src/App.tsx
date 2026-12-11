@@ -2,9 +2,11 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from
 import type { Session } from "@supabase/supabase-js";
 import {
   BookOpen,
+  Download,
   Gamepad2,
   Loader2,
   LogOut,
+  Menu,
   RefreshCw,
   Settings,
   Sparkles,
@@ -29,6 +31,7 @@ import { AuthGate } from "./components/AuthGate";
 import { ClassroomHub } from "./components/ClassroomHub";
 import { CreateThemeModal } from "./components/CreateThemeModal";
 import { DayDetailPanel } from "./components/DayDetailPanel";
+import { InstallPwaModal } from "./components/InstallPwaModal";
 import { LessonDetailPanel } from "./components/LessonDetailPanel";
 import { SchoolYearModal } from "./components/SchoolYearModal";
 import { SlidePresenterModal } from "./components/SlidePresenterModal";
@@ -68,6 +71,7 @@ import {
   saveDailyAttendanceAndSyncDiary,
   saveStudent,
 } from "./lib/classroom-api";
+import { studioPwa, type PwaState } from "./lib/pwa";
 import { supabase } from "./lib/supabase";
 
 const LazyMamNonGamePlayer = lazy(() =>
@@ -102,6 +106,23 @@ export const App: React.FC = () => {
 
   const [createThemeScheduled, setCreateThemeScheduled] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [pwaState, setPwaState] = useState<PwaState>(() => studioPwa.getState());
+
+  useEffect(() => studioPwa.subscribe(setPwaState), []);
+
+  const handleInstallClick = async () => {
+    if (pwaState.canNativeInstall && !pwaState.isStandalone) {
+      const outcome = await studioPwa.promptNativeInstall();
+      if (outcome === "accepted") {
+        showToast("Đã cài đặt MamNonStudio lên thiết bị!");
+        return;
+      }
+      if (outcome === "dismissed") return;
+    }
+    setInstallModalOpen(true);
+  };
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -226,14 +247,28 @@ export const App: React.FC = () => {
 
   if (!authReady) {
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50 text-slate-400">
+      <div className="h-[100dvh] flex items-center justify-center bg-slate-50 text-slate-400">
         <Loader2 size={24} className="animate-spin" />
       </div>
     );
   }
 
   if (!session || !userId) {
-    return <AuthGate />;
+    return (
+      <>
+        <AuthGate
+          showInstallButton={!pwaState.isStandalone}
+          onOpenInstall={() => void handleInstallClick()}
+        />
+        {installModalOpen && (
+          <InstallPwaModal
+            pwaState={pwaState}
+            onClose={() => setInstallModalOpen(false)}
+            onInstalled={() => showToast("Đã cài đặt MamNonStudio lên thiết bị!")}
+          />
+        )}
+      </>
+    );
   }
 
   const handleSeedStandardYear = async () => {
@@ -250,24 +285,36 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
-      {/* Topbar gọn sạch */}
-      <header className="h-14 shrink-0 bg-white border-b border-slate-200/90 px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="h-[100dvh] flex flex-col bg-slate-50 overflow-hidden safe-top">
+      {/* Topbar gọn sạch, tự thích ứng Desktop / Tablet / Mobile */}
+      <header className="h-14 shrink-0 bg-white border-b border-slate-200/90 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {section === "notebook" && (
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-bold shrink-0 cursor-pointer"
+              aria-label="Mở cây 35 tuần"
+            >
+              <Menu size={16} />
+              <span className="hidden xs:inline">35 tuần</span>
+            </button>
+          )}
+
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
             <BookOpen size={17} />
           </div>
-          <div className="min-w-0 hidden sm:block">
+          <div className="min-w-0">
             <div className="text-sm font-bold text-slate-900 leading-tight truncate">
               MamNonStudio
             </div>
-            <div className="text-[11px] text-slate-500 truncate">
+            <div className="text-[11px] text-slate-500 truncate hidden sm:block">
               {profile.className} • {profile.schoolName}
             </div>
           </div>
 
-          {/* 3 phân hệ của ứng dụng hợp nhất */}
-          <nav className="ml-2 flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          {/* 3 phân hệ trên Desktop (Di động chuyển xuống Bottom Nav Bar cho tiện ngón tay cái) */}
+          <nav className="ml-2 hidden lg:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setSection("notebook")}
@@ -290,7 +337,7 @@ export const App: React.FC = () => {
               }`}
             >
               <Gamepad2 size={14} />
-              <span className="hidden md:inline">Trò chơi & Slide</span>
+              Trò chơi & Slide
             </button>
             <button
               type="button"
@@ -302,12 +349,23 @@ export const App: React.FC = () => {
               }`}
             >
               <Users size={14} />
-              <span className="hidden md:inline">Điểm danh & Đánh giá</span>
+              Điểm danh & Đánh giá
             </button>
           </nav>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {!pwaState.isStandalone && (
+            <button
+              type="button"
+              onClick={() => void handleInstallClick()}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              title="Cài đặt App MamNonStudio lên điện thoại / máy tính"
+            >
+              <Download size={14} />
+              <span>Cài App</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void refreshWorkspace()}
@@ -319,7 +377,8 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            title="Cài đặt lớp & năm học 35 tuần"
           >
             <Settings size={14} />
             <span className="hidden sm:inline">Năm học</span>
@@ -344,34 +403,75 @@ export const App: React.FC = () => {
 
       {/* Nội dung chính */}
       {section === "notebook" ? (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-          {/* Panel trái: Cây 3 cấp Chủ đề -> Tuần -> Ngày + Kho chưa xếp lịch */}
-          <AcademicYearSidebar
-            schoolYear={schoolYear}
-            themes={themes}
-            weeks={weeks}
-            lessons={lessons}
-            selection={selection}
-            onSelect={setSelection}
-            onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
-            onReorderTheme={async (themeId, dir) => {
-              await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
-              await refreshWorkspace();
-              showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
-            }}
-            onToggleSchedule={async (t, schedule) => {
-              await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
-              await refreshWorkspace();
-              showToast(
-                schedule
-                  ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
-                  : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
-              );
-            }}
-          />
+        <div className="flex-1 flex min-h-0 overflow-hidden relative">
+          {/* Panel trái trên Desktop (luôn hiện ở >= 1024px) */}
+          <div className="hidden lg:flex h-full shrink-0">
+            <AcademicYearSidebar
+              schoolYear={schoolYear}
+              themes={themes}
+              weeks={weeks}
+              lessons={lessons}
+              selection={selection}
+              onSelect={setSelection}
+              onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
+              onReorderTheme={async (themeId, dir) => {
+                await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
+                await refreshWorkspace();
+                showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
+              }}
+              onToggleSchedule={async (t, schedule) => {
+                await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+                await refreshWorkspace();
+                showToast(
+                  schedule
+                    ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
+                    : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
+                );
+              }}
+            />
+          </div>
+
+          {/* Ngăn kéo trượt Cây 35 tuần trên Điện thoại / Tablet (< 1024px) */}
+          {mobileSidebarOpen && (
+            <div className="fixed inset-0 z-40 lg:hidden flex">
+              <div
+                className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+                onClick={() => setMobileSidebarOpen(false)}
+              />
+              <div className="relative z-10 w-[86vw] max-w-[350px] h-full bg-white shadow-2xl flex">
+                <AcademicYearSidebar
+                  schoolYear={schoolYear}
+                  themes={themes}
+                  weeks={weeks}
+                  lessons={lessons}
+                  selection={selection}
+                  onSelect={setSelection}
+                  onOpenCreateTheme={(scheduled) => {
+                    setMobileSidebarOpen(false);
+                    setCreateThemeScheduled(scheduled);
+                  }}
+                  onReorderTheme={async (themeId, dir) => {
+                    await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
+                    await refreshWorkspace();
+                    showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
+                  }}
+                  onToggleSchedule={async (t, schedule) => {
+                    await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+                    await refreshWorkspace();
+                    showToast(
+                      schedule
+                        ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
+                        : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
+                    );
+                  }}
+                  onCloseDrawer={() => setMobileSidebarOpen(false)}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Vùng làm việc chính bên phải (Chỉ hiện 1 thực thể đang chọn) */}
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <main className="flex-1 overflow-y-auto p-3.5 sm:p-6">
             {themes.length === 0 && !loading ? (
               <div className="max-w-xl mx-auto mt-12 bg-white rounded-3xl border border-slate-200/90 p-8 text-center space-y-4 shadow-sm">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
@@ -716,7 +816,44 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Thanh điều hướng đáy cho Điện thoại / Tablet (< 1024px) */}
+      <nav className="lg:hidden shrink-0 bg-white border-t border-slate-200/90 grid grid-cols-3 safe-bottom">
+        {(
+          [
+            ["notebook", "Sổ giáo án", BookOpen],
+            ["media", "Trò chơi & Slide", Gamepad2],
+            ["classroom", "Điểm danh", Users],
+          ] as const
+        ).map(([id, label, Icon]) => {
+          const active = section === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setSection(id);
+                setMobileSidebarOpen(false);
+              }}
+              className={`py-2.5 px-1 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition cursor-pointer ${
+                active ? "text-orange-600" : "text-slate-500"
+              }`}
+            >
+              <Icon size={19} />
+              <span className="truncate">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Modals */}
+      {installModalOpen && (
+        <InstallPwaModal
+          pwaState={pwaState}
+          onClose={() => setInstallModalOpen(false)}
+          onInstalled={() => showToast("Đã cài đặt MamNonStudio lên thiết bị!")}
+        />
+      )}
+
       {createThemeScheduled !== null && (
         <CreateThemeModal
           defaultScheduled={createThemeScheduled}

@@ -1,10 +1,26 @@
 {
-  "name": "MamNonStudio — Sổ tay Giáo án & Trò chơi Mầm non",
+  "name": "MamNonStudio — Sổ tay Giáo án & Lớp học Mầm non",
   "short_name": "MamNonStudio",
+  "description": "Sổ tay Giáo án 35 tuần, 12 chặng Trò chơi mầm non, Slide 16:9, Điểm danh & Đánh giá trẻ.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f8fafc",
   "theme_color": "#f97316",
-  "lang": "vi"
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  X,
 } from "lucide-react";
 import {
   dayOfWeekShortLabel,
@@ -41,6 +42,7 @@ interface AcademicYearSidebarProps {
   onOpenCreateTheme: (scheduled: boolean) => void;
   onReorderTheme: (themeId: string, direction: "up" | "down") => void;
   onToggleSchedule: (theme: ThemePlan, schedule: boolean) => void;
+  onCloseDrawer?: () => void;
 }
 
 export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
@@ -53,6 +55,7 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
   onOpenCreateTheme,
   onReorderTheme,
   onToggleSchedule,
+  onCloseDrawer,
 }) => {
   const [query, setQuery] = useState("");
   const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>(() => {
@@ -124,6 +127,13 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
     setExpandedWeeks((prev) => ({ ...prev, [weekId]: !prev[weekId] }));
   };
 
+  const handleSelectAndMaybeClose = (target: SelectionTarget, closeAfter = false) => {
+    onSelect(target);
+    if (closeAfter && onCloseDrawer) {
+      onCloseDrawer();
+    }
+  };
+
   const renderDayRow = (theme: ThemePlan, week: WeekPlan, day: DayPlan) => {
     const isDaySelected =
       (selection?.kind === "day" && selection.dayId === day.id) ||
@@ -135,13 +145,16 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
     return (
       <div
         key={day.id}
-        className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+        className={`group flex items-center justify-between gap-2 px-2.5 py-2 sm:py-1.5 rounded-lg text-xs transition cursor-pointer ${
           isDaySelected
             ? "bg-orange-100/80 text-orange-950 font-semibold"
             : "hover:bg-slate-100/90 text-slate-600"
         }`}
         onClick={() =>
-          onSelect({ kind: "day", themeId: theme.id, weekId: week.id, dayId: day.id })
+          handleSelectAndMaybeClose(
+            { kind: "day", themeId: theme.id, weekId: week.id, dayId: day.id },
+            true,
+          )
         }
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -174,12 +187,15 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
             title={`Mở giáo án: ${linkedLesson.topic}`}
             onClick={(e) => {
               e.stopPropagation();
-              onSelect({
-                kind: "lesson",
-                lessonId: linkedLesson.id,
-                weekId: week.id,
-                dayId: day.id,
-              });
+              handleSelectAndMaybeClose(
+                {
+                  kind: "lesson",
+                  lessonId: linkedLesson.id,
+                  weekId: week.id,
+                  dayId: day.id,
+                },
+                true,
+              );
             }}
             className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 text-[10px] font-semibold cursor-pointer"
           >
@@ -410,15 +426,27 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
               (Tháng 9 → hết Tháng 5)
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenCreateTheme(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-            title="Thêm chủ đề mới vào lịch năm học"
-          >
-            <Plus size={14} />
-            Chủ đề
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenCreateTheme(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              title="Thêm chủ đề mới vào lịch năm học"
+            >
+              <Plus size={14} />
+              Chủ đề
+            </button>
+            {onCloseDrawer && (
+              <button
+                type="button"
+                onClick={onCloseDrawer}
+                className="lg:hidden p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Đóng danh sách chủ đề"
+              >
+                <X size={18} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Ô tìm kiếm gọn */}

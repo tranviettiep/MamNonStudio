@@ -1,8 +1,16 @@
 import React, { useState } from "react";
-import { BookOpen, Loader2, Lock, Mail, Sparkles } from "lucide-react";
+import { BookOpen, Download, Loader2, Lock, Mail, Sparkles } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
-export const AuthGate: React.FC = () => {
+interface AuthGateProps {
+  onOpenInstall?: () => void;
+  showInstallButton?: boolean;
+}
+
+export const AuthGate: React.FC<AuthGateProps> = ({
+  onOpenInstall,
+  showInstallButton = true,
+}) => {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -144,6 +152,17 @@ export const AuthGate: React.FC = () => {
         <p className="mt-5 text-[11.5px] text-center text-slate-400 leading-relaxed">
           Dữ liệu giáo án, điểm danh và đánh giá trẻ được bảo vệ riêng tư theo tài khoản của cô.
         </p>
+
+        {showInstallButton && onOpenInstall && (
+          <button
+            type="button"
+            onClick={onOpenInstall}
+            className="mt-4 w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <Download size={15} className="text-orange-500" />
+            Cài đặt App lên điện thoại / máy tính
+          </button>
+        )}
       </div>
     </div>
   );

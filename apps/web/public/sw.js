@@ -1,5 +1,12 @@
-const CACHE_NAME = "mamnonstudio-shell-v2";
-const PRECACHE_URLS = ["./", "./manifest.webmanifest", "./standalone-template.html"];
+const CACHE_NAME = "mamnonstudio-shell-v3";
+const PRECACHE_URLS = [
+  "./",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/apple-touch-icon.png",
+  "./standalone-template.html",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
