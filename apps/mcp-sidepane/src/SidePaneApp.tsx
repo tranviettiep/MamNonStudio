@@ -7,9 +7,11 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   Gamepad2,
+  Loader2,
   Presentation,
   RefreshCw,
   Send,
@@ -22,6 +24,7 @@ import {
   type AiRequest,
   type AiRequestMode,
 } from "@mamnonstudio/shared";
+import { AiRequestModal, type SidePaneAiDraft } from "./AiRequestModal";
 
 interface CompactDay {
   id: string;
@@ -56,6 +59,17 @@ interface CompactTheme {
   weeks: CompactWeek[];
 }
 
+interface PluginUpdateInfo {
+  currentVersion: string;
+  currentCommit: string;
+  latestVersion: string;
+  latestCommit: string;
+  hasUpdate: boolean;
+  notes?: string;
+  publishedAt?: string;
+  sizeBytes?: number;
+}
+
 interface SidePaneState {
   configured: boolean;
   configError?: string;
@@ -64,6 +78,8 @@ interface SidePaneState {
   webAppUrl?: string;
   themes: CompactTheme[];
   pendingRequests: AiRequest[];
+  updateInfo?: PluginUpdateInfo;
+  justUpdated?: boolean;
   notice?: string;
 }
 
@@ -164,8 +180,9 @@ export const SidePaneApp: React.FC = () => {
   const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>({});
   const [expandedWeeks, setExpandedWeeks] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<SelectedItem | null>(null);
-  const [note, setNote] = useState("");
+  const [aiDraft, setAiDraft] = useState<SidePaneAiDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [updatingPlugin, setUpdatingPlugin] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const hydratedRef = useRef(false);
 
@@ -181,7 +198,7 @@ export const SidePaneApp: React.FC = () => {
   }, []);
 
   const { app, isConnected } = useApp({
-    appInfo: { name: "mamnonstudio-sidepane", version: "2.0.0" },
+    appInfo: { name: "mamnonstudio-sidepane", version: "2.1.0" },
     capabilities: {},
     onAppCreated: (createdApp) => {
       createdApp.ontoolinput = () => setStatusMsg("Đang đồng bộ dữ liệu sổ tay...");
@@ -228,6 +245,26 @@ export const SidePaneApp: React.FC = () => {
     }
   }, [app, isConnected, canCallServer, applyPayload]);
 
+  const applyPluginUpdateNow = useCallback(async () => {
+    if (!app || !isConnected || !canCallServer || updatingPlugin) return;
+    setUpdatingPlugin(true);
+    setStatusMsg("Đang tải và cài đặt bản cập nhật plugin...");
+    try {
+      const res = await app.callServerTool({ name: "app_apply_update", arguments: {} });
+      const payload = extractStructured<SidePaneState>(res);
+      if (payload) {
+        applyPayload(payload);
+      } else {
+        setStatusMsg("Đã cập nhật plugin! Hãy đóng và mở lại Side Pane (hoặc Reload Antigravity).");
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Cập nhật chưa thành công, cô vui lòng thử lại.";
+      setStatusMsg(msg);
+    } finally {
+      setUpdatingPlugin(false);
+    }
+  }, [app, isConnected, canCallServer, updatingPlugin, applyPayload]);
+
   useEffect(() => {
     if (isConnected && canCallServer && !hydratedRef.current) {
       void refresh();
@@ -257,7 +294,6 @@ export const SidePaneApp: React.FC = () => {
       } else {
         setStatusMsg("Đã lưu yêu cầu vào hàng đợi. Hãy mở ở Side Pane cạnh khung chat để chạy 1 chạm.");
       }
-      setNote("");
     } catch {
       setStatusMsg("Gửi yêu cầu chưa thành công, cô vui lòng thử lại.");
     } finally {
@@ -265,62 +301,73 @@ export const SidePaneApp: React.FC = () => {
     }
   };
 
-  const runSelectedAction = async () => {
+  const openSelectedModal = () => {
     if (!selected) return;
-    const extra = note.trim() ? ` Yêu cầu thêm: ${note.trim()}` : "";
 
     if (selected.kind === "day") {
       const hasLesson = Boolean(selected.day.lessonId);
       const mode: AiRequestMode = hasLesson ? "revise_lesson" : "create_lesson";
-      const topic = selected.day.topic || selected.day.domain;
-      await sendToAssistant(
+      const topic = selected.day.topic || selected.day.domain || "Hoạt động học";
+      setAiDraft({
         mode,
-        {
+        title: topic,
+        contextLabel: `${selected.theme.themeName} — ${selected.week.branchName}${selected.day.date ? ` • ${selected.day.date}` : ""}`,
+        targets: {
           themeId: selected.theme.id,
           weekId: selected.week.id,
           dayId: selected.day.id,
           lessonId: selected.day.lessonId,
         },
-        hasLesson
-          ? `Nâng cấp giáo án "${topic}" (${selected.theme.themeName} — ${selected.week.branchName}) trong MamNonStudio theo yêu cầu mới nhất.${extra}`
-          : `Soạn giáo án chi tiết cho ngày ${dayOfWeekShortLabel(selected.day.dayOfWeek)} (${selected.day.date || "chưa gắn ngày"}), đề tài "${topic}" thuộc chủ đề "${selected.theme.themeName}" — nhánh "${selected.week.branchName}" rồi lưu lên Supabase.${extra}`,
-        {
+        payload: {
           themeName: selected.theme.themeName,
           branchName: selected.week.branchName,
           domain: selected.day.domain,
           topic,
           date: selected.day.date,
-          instruction: note.trim(),
         },
-      );
+        buildPrompt: (instruction) => {
+          const extra = instruction ? ` Yêu cầu thêm: ${instruction}` : "";
+          return hasLesson
+            ? `Nâng cấp giáo án "${topic}" (${selected.theme.themeName} — ${selected.week.branchName}) trong MamNonStudio theo yêu cầu mới nhất.${extra}`
+            : `Soạn giáo án chi tiết cho ngày ${dayOfWeekShortLabel(selected.day.dayOfWeek)} (${selected.day.date || "chưa gắn ngày"}), đề tài "${topic}" thuộc chủ đề "${selected.theme.themeName}" — nhánh "${selected.week.branchName}" rồi lưu lên Supabase.${extra}`;
+        },
+      });
       return;
     }
 
     if (selected.kind === "week") {
-      await sendToAssistant(
-        "create_week",
-        { themeId: selected.theme.id, weekId: selected.week.id },
-        `Soạn hoàn chỉnh Kế hoạch tuần ${selected.week.weekNumber} ("${selected.week.branchName}" thuộc chủ đề "${selected.theme.themeName}") rồi lưu thẳng lên Supabase.${extra}`,
-        {
+      setAiDraft({
+        mode: "create_week",
+        title: `Tuần ${selected.week.weekNumber}: ${selected.week.branchName}`,
+        contextLabel: `Chủ đề: ${selected.theme.themeName}`,
+        targets: { themeId: selected.theme.id, weekId: selected.week.id },
+        payload: {
           themeName: selected.theme.themeName,
           branchName: selected.week.branchName,
           weekNumber: selected.week.weekNumber,
-          instruction: note.trim(),
         },
-      );
+        buildPrompt: (instruction) => {
+          const extra = instruction ? ` Yêu cầu thêm: ${instruction}` : "";
+          return `Soạn hoàn chỉnh Kế hoạch tuần ${selected.week.weekNumber} ("${selected.week.branchName}" thuộc chủ đề "${selected.theme.themeName}") rồi lưu thẳng lên Supabase.${extra}`;
+        },
+      });
       return;
     }
 
-    await sendToAssistant(
-      "create_theme",
-      { themeId: selected.theme.id },
-      `Soạn Kế hoạch chủ đề "${selected.theme.themeName}" (${selected.theme.weekCount} tuần, bảng mục tiêu MT/CS và chuẩn bị) rồi lưu lên Supabase.${extra}`,
-      {
+    setAiDraft({
+      mode: "create_theme",
+      title: `${selected.theme.themeName} (${selected.theme.weekCount} tuần)`,
+      contextLabel: "Kế hoạch chủ đề • Độ tuổi 5–6 tuổi",
+      targets: { themeId: selected.theme.id },
+      payload: {
         themeName: selected.theme.themeName,
         weekCount: selected.theme.weekCount,
-        instruction: note.trim(),
       },
-    );
+      buildPrompt: (instruction) => {
+        const extra = instruction ? ` Yêu cầu thêm: ${instruction}` : "";
+        return `Soạn Kế hoạch chủ đề "${selected.theme.themeName}" (${selected.theme.weekCount} tuần, bảng mục tiêu MT/CS và chuẩn bị) rồi lưu lên Supabase.${extra}`;
+      },
+    });
   };
 
   const runPendingWebRequest = async (req: AiRequest) => {
@@ -506,6 +553,39 @@ export const SidePaneApp: React.FC = () => {
         </div>
       </header>
 
+      {/* Thông báo bản cập nhật Plugin mới từ GitHub Pages */}
+      {state.updateInfo?.hasUpdate && (
+        <div className="mx-3 mt-2.5 px-2.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-sky-900 truncate">
+              Có bản cập nhật mới (v{state.updateInfo.latestVersion}
+              {state.updateInfo.latestCommit ? ` • ${state.updateInfo.latestCommit}` : ""})
+            </div>
+            {state.updateInfo.notes && (
+              <div className="text-[10px] text-sky-700 truncate" title={state.updateInfo.notes}>
+                {state.updateInfo.notes}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={updatingPlugin || busy || !canCallServer}
+            onClick={() => void applyPluginUpdateNow()}
+            className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            {updatingPlugin ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+            {updatingPlugin ? "Đang tải..." : "Cập nhật"}
+          </button>
+        </div>
+      )}
+
+      {/* Thông báo sau khi vừa cập nhật xong */}
+      {state.justUpdated && (
+        <div className="mx-3 mt-2.5 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium shrink-0">
+          Đã cập nhật bản mới! Hãy <strong>đóng và mở lại Side Pane</strong> (hoặc Reload Antigravity) để áp dụng ngay.
+        </div>
+      )}
+
       {/* Thông báo chưa cấu hình (nếu lần đầu cài) */}
       {!state.configured && (
         <div className="m-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
@@ -635,47 +715,42 @@ export const SidePaneApp: React.FC = () => {
           </strong>
         </div>
 
-        <input
-          type="text"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Ghi chú thêm cho Trợ lý (vd: bảng 4 cột dự giờ, thêm STEAM)..."
-          className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 focus:border-orange-400 outline-none"
-        />
-
         {selected?.kind === "day" && (
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                ["create_game", "Trò chơi", Gamepad2, "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"],
-                ["create_slide", "Slide 16:9", Presentation, "bg-orange-50 text-orange-700 hover:bg-orange-100"],
-                ["create_worksheet", "Phiếu BT", FileSpreadsheet, "bg-sky-50 text-sky-700 hover:bg-sky-100"],
+                ["create_game", "Trò chơi", "Trò chơi 12 chặng", Gamepad2, "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"],
+                ["create_slide", "Slide 16:9", "Slide 16:9", Presentation, "bg-orange-50 text-orange-700 hover:bg-orange-100"],
+                ["create_worksheet", "Phiếu BT", "Phiếu bài tập A4", FileSpreadsheet, "bg-sky-50 text-sky-700 hover:bg-sky-100"],
               ] as const
-            ).map(([mode, label, Icon, cls]) => (
+            ).map(([mode, label, fullLabel, Icon, cls]) => (
               <button
                 key={mode}
                 type="button"
                 disabled={busy || !state.configured}
                 onClick={() => {
-                  const topic = selected.day.topic || selected.day.domain;
-                  const extra = note.trim() ? ` Yêu cầu thêm: ${note.trim()}` : "";
-                  void sendToAssistant(
+                  const topic = selected.day.topic || selected.day.domain || "Hoạt động học";
+                  setAiDraft({
                     mode,
-                    {
+                    title: topic,
+                    contextLabel: `${fullLabel} • ${selected.theme.themeName} — ${selected.week.branchName}`,
+                    targets: {
                       themeId: selected.theme.id,
                       weekId: selected.week.id,
                       dayId: selected.day.id,
                       lessonId: selected.day.lessonId,
                     },
-                    `Sinh ${label} bám sát bài "${topic}" (${selected.theme.themeName} — ${selected.week.branchName}) rồi gọi save_teaching_asset lưu thẳng lên Supabase.${extra}`,
-                    {
+                    payload: {
                       themeName: selected.theme.themeName,
                       branchName: selected.week.branchName,
                       topic,
                       domain: selected.day.domain,
-                      instruction: note.trim(),
                     },
-                  );
+                    buildPrompt: (instruction) => {
+                      const extra = instruction ? ` Yêu cầu thêm: ${instruction}` : "";
+                      return `Sinh ${fullLabel} bám sát bài "${topic}" (${selected.theme.themeName} — ${selected.week.branchName}) rồi gọi save_teaching_asset lưu thẳng lên Supabase.${extra}`;
+                    },
+                  });
                 }}
                 className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${cls}`}
               >
@@ -689,7 +764,7 @@ export const SidePaneApp: React.FC = () => {
         <button
           type="button"
           disabled={!selected || busy || !state.configured}
-          onClick={() => void runSelectedAction()}
+          onClick={openSelectedModal}
           className="w-full py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
         >
           <Send size={13} />
@@ -702,6 +777,24 @@ export const SidePaneApp: React.FC = () => {
               : "Soạn Kế hoạch chủ đề"}
         </button>
       </div>
+
+      {aiDraft && (
+        <AiRequestModal
+          draft={aiDraft}
+          onClose={() => setAiDraft(null)}
+          onConfirm={async (instruction) => {
+            await sendToAssistant(
+              aiDraft.mode,
+              aiDraft.targets,
+              aiDraft.buildPrompt(instruction),
+              {
+                ...aiDraft.payload,
+                ...(instruction ? { instruction } : {}),
+              },
+            );
+          }}
+        />
+      )}
     </div>
   );
 };

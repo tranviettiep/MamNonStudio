@@ -16,7 +16,8 @@
     "build:web": "npm --workspace=@mamnonstudio/web run build",
     "build:plugin": "npm --workspace=@mamnonstudio/mcp-sidepane run build && node scripts/build-plugin.mjs",
     "build": "npm run build:web && npm run build:plugin",
-    "install-plugin": "npm --workspace=@mamnonstudio/mcp-sidepane run build && node scripts/build-plugin.mjs --install"
+    "install-plugin": "npm --workspace=@mamnonstudio/mcp-sidepane run build && node scripts/build-plugin.mjs --install",
+    "package-plugin": "npm --workspace=@mamnonstudio/mcp-sidepane run build && node scripts/build-plugin.mjs --package=release"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

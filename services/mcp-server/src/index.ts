@@ -60,7 +60,12 @@ async function main() {
     dataDir,
   });
 
-  const server = createMamNonMcpServer({ store, appHtmlPath });
+  const pluginRoot = path.resolve(path.dirname(appHtmlPath), "..");
+  const manifestUrl =
+    process.env.MAMNON_PLUGIN_MANIFEST_URL ||
+    `${store.webAppUrl.replace(/\/+$/, "")}/plugin/manifest.json`;
+
+  const server = createMamNonMcpServer({ store, appHtmlPath, pluginRoot, manifestUrl });
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

@@ -1,6 +1,6 @@
 {
   "name": "mamnon-studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Trợ lý Sổ tay Giáo án Mầm non 35 tuần liên thông trực tiếp Supabase & Web App Online (Side Pane siêu gọn 1 chạm).",
   "mcp": "./mcp_config.json",
   "skills": "./skills"

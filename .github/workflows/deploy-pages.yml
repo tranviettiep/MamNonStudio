@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -40,6 +42,11 @@ jobs:
         run: |
           npm run build:web
           cp apps/web/dist/index.html apps/web/dist/404.html
+
+      - name: Build & Package Antigravity Plugin
+        run: |
+          npm --workspace=@mamnonstudio/mcp-sidepane run build
+          node scripts/build-plugin.mjs --package=apps/web/dist/plugin --public-base-url=https://tranviettiep.github.io/MamNonStudio/plugin
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

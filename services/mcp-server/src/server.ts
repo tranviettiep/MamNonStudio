@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
@@ -14,6 +15,7 @@ import {
   WeekPlanSchema,
 } from "@mamnonstudio/shared";
 import { SupabaseNotebookStore } from "./supabase-store.js";
+import { applyPluginUpdate, checkForPluginUpdate } from "./updater.js";
 
 export const APP_URI = "ui://mamnonstudio/sidepane.html";
 export const APP_MIME_TYPE = "text/html;profile=mcp-app";
@@ -84,6 +86,13 @@ export const REGISTERED_TOOLS: Tool[] = [
         clearAll: { type: "boolean" },
       },
     },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: "app_apply_update",
+    title: "Cập nhật Plugin MamNonStudio lên bản mới nhất",
+    description: "Tải gói plugin mới nhất từ GitHub Pages và ghi đè thư mục plugin (giữ nguyên .env tài khoản).",
+    inputSchema: { type: "object", properties: {} },
     _meta: APP_ONLY_META,
   },
   // Model tools (Gemini Pro Agent)
@@ -205,8 +214,14 @@ async function readAppHtml(htmlPath: string): Promise<string> {
 export function createMamNonMcpServer(options: {
   store: SupabaseNotebookStore;
   appHtmlPath: string;
+  pluginRoot?: string;
+  manifestUrl?: string;
 }): Server {
   const { store, appHtmlPath } = options;
+  const pluginRoot = options.pluginRoot || path.resolve(path.dirname(appHtmlPath), "..");
+  const manifestUrl =
+    options.manifestUrl ||
+    `${store.webAppUrl.replace(/\/+$/, "")}/plugin/manifest.json`;
 
   const server = new Server(
     { name: "mamnonstudio", version: "2.0.0" },
@@ -252,7 +267,10 @@ export function createMamNonMcpServer(options: {
     switch (name) {
       case "open_mamnon_studio": {
         const notice = typeof args.notice === "string" ? args.notice : undefined;
-        const tree = await store.getCompactTree();
+        const [tree, updateInfo] = await Promise.all([
+          store.getCompactTree(),
+          checkForPluginUpdate({ pluginRoot, manifestUrl }),
+        ]);
         return {
           content: [
             {
@@ -260,15 +278,38 @@ export function createMamNonMcpServer(options: {
               text: notice || `Đã mở MamNonStudio (${tree.themes.length} chủ đề).`,
             },
           ],
-          structuredContent: { ...tree, notice },
+          structuredContent: { ...tree, updateInfo, notice },
         };
       }
 
       case "app_get_tree": {
-        const tree = await store.getCompactTree();
+        const [tree, updateInfo] = await Promise.all([
+          store.getCompactTree(),
+          checkForPluginUpdate({ pluginRoot, manifestUrl }),
+        ]);
         return {
           content: [{ type: "text", text: "OK" }],
-          structuredContent: tree,
+          structuredContent: { ...tree, updateInfo },
+        };
+      }
+
+      case "app_apply_update": {
+        const result = await applyPluginUpdate({ pluginRoot, manifestUrl });
+        const tree = await store.getCompactTree();
+        return {
+          content: [{ type: "text", text: result.message }],
+          structuredContent: {
+            ...tree,
+            updateInfo: {
+              currentVersion: result.updatedVersion,
+              currentCommit: result.updatedCommit,
+              latestVersion: result.updatedVersion,
+              latestCommit: result.updatedCommit,
+              hasUpdate: false,
+            },
+            justUpdated: true,
+            notice: result.message,
+          },
         };
       }
 
