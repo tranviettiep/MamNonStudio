@@ -27,6 +27,7 @@ import {
 } from "@mamnonstudio/shared";
 import type { LessonConfig } from "@mamnonstudio/game-engine";
 import { AcademicYearSidebar, type SelectionTarget } from "./components/AcademicYearSidebar";
+import { AiRequestModal, type AiRequestDraft } from "./components/AiRequestModal";
 import { AuthGate } from "./components/AuthGate";
 import { ClassroomHub } from "./components/ClassroomHub";
 import { CreateThemeModal } from "./components/CreateThemeModal";
@@ -97,6 +98,7 @@ export const App: React.FC = () => {
   const [activeGameAsset, setActiveGameAsset] = useState<TeachingAsset | null>(null);
   const [activeSlideAsset, setActiveSlideAsset] = useState<TeachingAsset | null>(null);
   const [activeWorksheetAsset, setActiveWorksheetAsset] = useState<TeachingAsset | null>(null);
+  const [aiDraft, setAiDraft] = useState<AiRequestDraft | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -518,13 +520,14 @@ export const App: React.FC = () => {
                   setSelection({ kind: "week", themeId: selectedTheme.id, weekId })
                 }
                 onRequestAi={async (t) => {
-                  await enqueueAiRequest({
-                    userId,
+                  setAiDraft({
                     mode: "create_theme",
+                    title: `${t.themeName} (${t.weekCount} tuần)`,
+                    contextLabel: `Kế hoạch chủ đề • Độ tuổi ${t.ageGroup || profile.ageGroup}`,
                     targetThemeId: t.id,
                     payload: { themeName: t.themeName, weekCount: t.weekCount },
+                    toastMessage: "Đã gửi yêu cầu soạn chủ đề sang AI!",
                   });
-                  showToast("Đã gửi yêu cầu soạn chủ đề sang AI!");
                 }}
               />
             ) : selectedWeek && selection?.kind === "week" ? (
@@ -549,17 +552,18 @@ export const App: React.FC = () => {
                   setSelection({ kind: "lesson", lessonId, weekId: selectedWeek.id, dayId })
                 }
                 onRequestAi={async (w) => {
-                  await enqueueAiRequest({
-                    userId,
+                  setAiDraft({
                     mode: "create_week",
+                    title: `Tuần ${w.weekNumber}: ${w.branchName}`,
+                    contextLabel: `Chủ đề: ${w.themeName}`,
                     targetWeekId: w.id,
                     payload: {
                       themeName: w.themeName,
                       branchName: w.branchName,
                       weekNumber: w.weekNumber,
                     },
+                    toastMessage: "Đã gửi yêu cầu soạn Kế hoạch tuần sang AI!",
                   });
-                  showToast("Đã gửi yêu cầu soạn Kế hoạch tuần sang AI!");
                 }}
               />
             ) : selectedWeek && selectedDay && selection?.kind === "day" ? (
@@ -593,11 +597,14 @@ export const App: React.FC = () => {
                   showToast("Đã tạo Giáo án chi tiết mới.");
                 }}
                 onRequestAiLesson={async (w, d) => {
-                  await enqueueAiRequest({
-                    userId,
-                    mode: "create_lesson",
+                  const existingLessonId = d.learningActivity.lessonId || undefined;
+                  setAiDraft({
+                    mode: existingLessonId ? "revise_lesson" : "create_lesson",
+                    title: d.learningActivity.topic || d.learningActivity.domain || "Hoạt động học",
+                    contextLabel: `${w.themeName} — ${w.branchName}${d.date ? ` • ${d.date}` : ""}`,
                     targetWeekId: w.id,
                     targetDayId: d.id,
+                    targetLessonId: existingLessonId,
                     payload: {
                       themeName: w.themeName,
                       branchName: w.branchName,
@@ -605,8 +612,10 @@ export const App: React.FC = () => {
                       topic: d.learningActivity.topic,
                       date: d.date,
                     },
+                    toastMessage: existingLessonId
+                      ? "Đã gửi yêu cầu nâng cấp Giáo án chi tiết sang AI!"
+                      : "Đã gửi yêu cầu soạn Giáo án chi tiết sang AI!",
                   });
-                  showToast("Đã gửi yêu cầu soạn Giáo án chi tiết sang AI!");
                 }}
               />
             ) : selectedLesson ? (
@@ -629,19 +638,34 @@ export const App: React.FC = () => {
                         })
                     : undefined
                 }
-                onRequestAiRevise={async (l, instruction) => {
-                  await enqueueAiRequest({
-                    userId,
+                onRequestAiRevise={(l) => {
+                  setAiDraft({
                     mode: "revise_lesson",
+                    title: l.topic,
+                    contextLabel: [l.domain, l.themeName, l.branchName].filter(Boolean).join(" • "),
                     targetLessonId: l.id,
-                    payload: { topic: l.topic, instruction },
+                    targetDayId: l.dayId,
+                    payload: {
+                      topic: l.topic,
+                      themeName: l.themeName,
+                      branchName: l.branchName,
+                      domain: l.domain,
+                      date: l.date,
+                    },
+                    toastMessage: "Đã gửi yêu cầu nâng cấp giáo án sang AI!",
                   });
-                  showToast("Đã gửi yêu cầu nâng cấp giáo án sang AI!");
                 }}
-                onRequestAiAsset={async (l, mode) => {
-                  await enqueueAiRequest({
-                    userId,
+                onRequestAiAsset={(l, mode) => {
+                  const label =
+                    mode === "create_game"
+                      ? "Trò chơi 12 chặng"
+                      : mode === "create_slide"
+                        ? "Slide 16:9"
+                        : "Phiếu bài tập A4";
+                  setAiDraft({
                     mode,
+                    title: l.topic,
+                    contextLabel: `${label} • ${[l.themeName, l.branchName].filter(Boolean).join(" — ")}`,
                     targetLessonId: l.id,
                     targetDayId: l.dayId,
                     payload: {
@@ -650,14 +674,8 @@ export const App: React.FC = () => {
                       branchName: l.branchName,
                       domain: l.domain,
                     },
+                    toastMessage: `Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang AI!`,
                   });
-                  const label =
-                    mode === "create_game"
-                      ? "Trò chơi 12 chặng"
-                      : mode === "create_slide"
-                        ? "Slide 16:9"
-                        : "Phiếu bài tập A4";
-                  showToast(`Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang AI!`);
                 }}
                 onUploadFile={async (file, lessonId) => {
                   await uploadTeachingFile({ userId, file, lessonId });
@@ -846,6 +864,28 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Modals */}
+      {aiDraft && (
+        <AiRequestModal
+          draft={aiDraft}
+          onClose={() => setAiDraft(null)}
+          onConfirm={async (instruction) => {
+            await enqueueAiRequest({
+              userId,
+              mode: aiDraft.mode,
+              targetThemeId: aiDraft.targetThemeId,
+              targetWeekId: aiDraft.targetWeekId,
+              targetDayId: aiDraft.targetDayId,
+              targetLessonId: aiDraft.targetLessonId,
+              payload: {
+                ...aiDraft.payload,
+                ...(instruction ? { instruction } : {}),
+              },
+            });
+            showToast(aiDraft.toastMessage);
+          }}
+        />
+      )}
+
       {installModalOpen && (
         <InstallPwaModal
           pwaState={pwaState}

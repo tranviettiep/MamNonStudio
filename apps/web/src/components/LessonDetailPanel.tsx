@@ -33,8 +33,8 @@ interface LessonDetailPanelProps {
   assets: TeachingAsset[];
   onSave: (lesson: LessonPlan) => Promise<void>;
   onBackToDay?: () => void;
-  onRequestAiRevise: (lesson: LessonPlan, instruction: string) => Promise<void>;
-  onRequestAiAsset: (lesson: LessonPlan, mode: AiRequestMode) => Promise<void>;
+  onRequestAiRevise: (lesson: LessonPlan) => void | Promise<void>;
+  onRequestAiAsset: (lesson: LessonPlan, mode: AiRequestMode) => void | Promise<void>;
   onUploadFile: (file: File, lessonId: string) => Promise<void>;
   onLaunchGame: (asset: TeachingAsset) => void;
   onLaunchSlide: (asset: TeachingAsset) => void;
@@ -58,8 +58,6 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [reviseOpen, setReviseOpen] = useState(false);
-  const [reviseText, setReviseText] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -138,7 +136,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setReviseOpen((v) => !v)}
+              onClick={() => void onRequestAiRevise(draft)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-700 hover:bg-violet-100 text-xs font-semibold cursor-pointer"
             >
               <Sparkles size={14} />
@@ -189,32 +187,6 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
           </select>
           <span className="text-slate-400">Thời lượng: {draft.durationMinutes} phút</span>
         </div>
-
-        {reviseOpen && (
-          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={reviseText}
-              onChange={(e) => setReviseText(e.target.value)}
-              placeholder="Ví dụ: Bổ sung trò chơi củng cố vui nhộn và câu hỏi gợi mở cho trẻ nhút nhát..."
-              className="flex-1 px-3 py-2 text-xs rounded-xl border border-violet-200 focus:border-violet-400 outline-none"
-            />
-            <button
-              type="button"
-              onClick={async () => {
-                await onRequestAiRevise(
-                  draft,
-                  reviseText.trim() || "Nâng cấp chi tiết giáo án theo chuẩn 5-6 tuổi",
-                );
-                setReviseText("");
-                setReviseOpen(false);
-              }}
-              className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              Gửi sang AI
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Soát lỗi QA trực tiếp */}
