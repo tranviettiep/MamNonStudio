@@ -1,13 +1,17 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
+  CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Download,
   FileSpreadsheet,
   FileText,
+  Loader2,
   Plus,
   Save,
   Trash2,
+  Upload,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -17,20 +21,31 @@ import {
   buildThemeAssessmentDocxBlob,
   formatShortVnDate,
   formatVietnameseDate,
+  parseClassroomExcelBuffer,
   sanitizeVietnameseFileName,
   summarizeAttendanceForDiary,
   type AssessmentRating,
   type AttendanceRecord,
   type AttendanceStatus,
+  type BmiStatus,
   type ClassProfile,
   type DayPlan,
+  type HealthCheckRound,
+  type HealthMeasurement,
+  type HeightStatus,
+  type MonthlyMealCalendar,
+  type ParsedClassroomExcel,
   type SchoolYear,
   type Student,
   type StudentAssessment,
+  type StudentGender,
   type ThemePlan,
   type WeekPlan,
+  type WeightStatus,
 } from "@mamnonstudio/shared";
 import { downloadBlob } from "../lib/download";
+import { HealthCheckPanel } from "./HealthCheckPanel";
+import { MonthlyMealPanel } from "./MonthlyMealPanel";
 
 interface ClassroomHubProps {
   profile: ClassProfile;
@@ -40,6 +55,9 @@ interface ClassroomHubProps {
   students: Student[];
   attendanceRecords: AttendanceRecord[];
   assessments: StudentAssessment[];
+  monthlyMealCalendars: MonthlyMealCalendar[];
+  healthRounds: HealthCheckRound[];
+  healthMeasurements: HealthMeasurement[];
   onAddStudentsBulk: (rawLines: string) => Promise<void>;
   onSaveStudent: (student: Partial<Student> & { fullName: string }) => Promise<void>;
   onDeleteStudent: (studentId: string) => Promise<void>;
@@ -53,6 +71,31 @@ interface ClassroomHubProps {
     }>;
     matchingDayPlan: DayPlan | null;
   }) => Promise<void>;
+  onToggleSingleAttendance: (
+    studentId: string,
+    dateIso: string,
+    nextStatus: AttendanceStatus,
+  ) => Promise<void>;
+  onMarkWholeDayPresent: (dateIso: string, studentIds: string[]) => Promise<void>;
+  onSaveExcludedDates: (yearMonth: string, excludedDates: string[]) => Promise<void>;
+  onSaveHealthRound: (
+    round: Partial<HealthCheckRound> & { checkDate: string; roundNumber: number },
+  ) => Promise<string>;
+  onDeleteHealthRound: (roundId: string) => Promise<void>;
+  onSaveHealthMeasurements: (
+    roundId: string,
+    measurements: Array<{
+      studentId: string;
+      weightKg: number | null;
+      heightCm: number | null;
+      weightStatus: WeightStatus;
+      heightStatus: HeightStatus;
+      bmiStatus: BmiStatus;
+      manualOverride: boolean;
+      note?: string;
+    }>,
+  ) => Promise<void>;
+  onImportClassroomExcel: (parsed: ParsedClassroomExcel) => Promise<void>;
   onSaveAssessment: (params: {
     existingId?: string;
     studentId: string;
@@ -69,7 +112,7 @@ interface ClassroomHubProps {
   onDeleteAssessment: (assessmentId: string) => Promise<void>;
 }
 
-type ClassroomTab = "attendance" | "assessments" | "roster";
+type ClassroomTab = "attendance" | "monthly" | "health" | "assessments" | "roster";
 
 interface DraftAttendanceRow {
   studentId: string;
@@ -80,15 +123,26 @@ interface DraftAttendanceRow {
 
 export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   profile,
+  schoolYear,
   themes,
   weeks,
   students,
   attendanceRecords,
   assessments,
+  monthlyMealCalendars,
+  healthRounds,
+  healthMeasurements,
   onAddStudentsBulk,
   onSaveStudent,
   onDeleteStudent,
   onSaveDailyAttendance,
+  onToggleSingleAttendance,
+  onMarkWholeDayPresent,
+  onSaveExcludedDates,
+  onSaveHealthRound,
+  onDeleteHealthRound,
+  onSaveHealthMeasurements,
+  onImportClassroomExcel,
   onSaveAssessment,
   onDeleteAssessment,
 }) => {
@@ -262,30 +316,67 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   const [bulkText, setBulkText] = useState("");
   const [showBulkBox, setShowBulkBox] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newBirthDate, setNewBirthDate] = useState("");
+  const [newGender, setNewGender] = useState<StudentGender>("khac");
   const [newNickname, setNewNickname] = useState("");
   const [newNotes, setNewNotes] = useState("");
+  const [importingRosterExcel, setImportingRosterExcel] = useState(false);
+  const [rosterImportError, setRosterImportError] = useState<string | null>(null);
+  const rosterFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleRosterExcelImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImportingRosterExcel(true);
+    setRosterImportError(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = await parseClassroomExcelBuffer(buf);
+      await onImportClassroomExcel(parsed);
+      setTab(parsed.kind === "health_check" ? "health" : "monthly");
+    } catch (err) {
+      setRosterImportError(err instanceof Error ? err.message : "Không đọc được file Excel.");
+    } finally {
+      setImportingRosterExcel(false);
+    }
+  };
 
   const studentsById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
-      {/* Header + 3 tabs gọn */}
+    <div
+      className={`${
+        tab === "monthly" || tab === "health" ? "max-w-7xl" : "max-w-5xl"
+      } mx-auto p-4 sm:p-6 space-y-5`}
+    >
+      <input
+        ref={rosterFileInputRef}
+        type="file"
+        accept=".xlsx"
+        onChange={(e) => void handleRosterExcelImport(e)}
+        className="hidden"
+      />
+
+      {/* Header + 5 tabs gọn */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
             Lớp học: {profile.className} ({activeStudents.length} trẻ)
           </h2>
           <p className="text-xs text-slate-500">
-            Điểm danh 1 chạm tự động đổ sang mục VI. Nhật ký ngày & Đánh giá trẻ theo mục tiêu MT/CS.
+            Điểm danh ngày, sổ công ăn tháng, cân đo sức khỏe định kỳ (WHO) & đánh giá trẻ.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
           {(
             [
               ["attendance", "Điểm danh ngày", CheckCircle2],
+              ["monthly", "Công ăn tháng", CalendarDays],
+              ["health", "Cân đo sức khỏe", Activity],
               ["assessments", "Đánh giá trẻ", ClipboardCheck],
-              ["roster", `Danh sách trẻ (${activeStudents.length})`, Users],
+              ["roster", `Danh sách (${activeStudents.length})`, Users],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -305,23 +396,45 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
         </div>
       </div>
 
+      {rosterImportError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-4 py-2.5 text-xs font-medium">
+          {rosterImportError}
+        </div>
+      )}
+
       {/* Prompt nhập danh sách trẻ nếu lớp chưa có bé nào */}
       {activeStudents.length === 0 && tab !== "roster" && (
         <div className="bg-white rounded-2xl border border-dashed border-orange-300 p-8 text-center space-y-3">
           <div className="text-sm font-bold text-slate-800">Lớp chưa có danh sách trẻ</div>
-          <p className="text-xs text-slate-500">
-            Cô chuyển sang mục <strong>Danh sách trẻ</strong> để dán nhanh danh sách cả lớp (mỗi dòng 1 tên bé) trong 5 giây nhé!
+          <p className="text-xs text-slate-500 max-w-lg mx-auto">
+            Cô có thể <strong>Nhập thẳng từ file Excel Công ăn / Cân đo (.xlsx)</strong> có sẵn để
+            tạo danh sách trẻ + ngày sinh + dữ liệu trong 1 bước, hoặc dán danh sách tên bé thủ công.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setTab("roster");
-              setShowBulkBox(true);
-            }}
-            className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold cursor-pointer"
-          >
-            Nhập danh sách trẻ ngay
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={importingRosterExcel}
+              onClick={() => rosterFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              {importingRosterExcel ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Upload size={14} />
+              )}
+              Nhập từ file Excel (.xlsx)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("roster");
+                setShowBulkBox(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold cursor-pointer"
+            >
+              Dán danh sách trẻ thủ công
+            </button>
+          </div>
         </div>
       )}
 
@@ -716,7 +829,37 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 3: DANH SÁCH TRẺ ==================== */}
+      {/* ==================== TAB 2: CÔNG ĂN THÁNG ==================== */}
+      {tab === "monthly" && activeStudents.length > 0 && (
+        <MonthlyMealPanel
+          profile={profile}
+          schoolYear={schoolYear}
+          students={students}
+          attendanceRecords={attendanceRecords}
+          monthlyMealCalendars={monthlyMealCalendars}
+          onToggleCell={onToggleSingleAttendance}
+          onMarkWholeDayPresent={onMarkWholeDayPresent}
+          onSaveExcludedDates={onSaveExcludedDates}
+          onImportExcel={onImportClassroomExcel}
+        />
+      )}
+
+      {/* ==================== TAB 3: CÂN ĐO SỨC KHỎE ==================== */}
+      {tab === "health" && activeStudents.length > 0 && (
+        <HealthCheckPanel
+          profile={profile}
+          schoolYear={schoolYear}
+          students={students}
+          healthRounds={healthRounds}
+          healthMeasurements={healthMeasurements}
+          onSaveRound={onSaveHealthRound}
+          onDeleteRound={onDeleteHealthRound}
+          onSaveMeasurements={onSaveHealthMeasurements}
+          onImportExcel={onImportClassroomExcel}
+        />
+      )}
+
+      {/* ==================== TAB 5: DANH SÁCH TRẺ ==================== */}
       {tab === "roster" && (
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3 text-xs">
@@ -725,14 +868,29 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 <UserPlus size={15} className="text-orange-500" />
                 Thêm trẻ vào lớp
               </div>
-              <button
-                type="button"
-                onClick={() => setShowBulkBox((v) => !v)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold cursor-pointer"
-              >
-                <FileText size={13} />
-                {showBulkBox ? "Thêm từng bé" : "Dán nhanh danh sách cả lớp"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={importingRosterExcel}
+                  onClick={() => rosterFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold cursor-pointer"
+                >
+                  {importingRosterExcel ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Upload size={13} />
+                  )}
+                  Nhập từ Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkBox((v) => !v)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold cursor-pointer"
+                >
+                  <FileText size={13} />
+                  {showBulkBox ? "Thêm từng bé" : "Dán nhanh danh sách cả lớp"}
+                </button>
+              </div>
             </div>
 
             {showBulkBox ? (
@@ -766,21 +924,37 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Họ và tên bé..."
-                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
                 />
+                <input
+                  type="date"
+                  value={newBirthDate}
+                  onChange={(e) => setNewBirthDate(e.target.value)}
+                  title="Ngày sinh"
+                  className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 outline-none"
+                />
+                <select
+                  value={newGender}
+                  onChange={(e) => setNewGender(e.target.value as StudentGender)}
+                  className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 bg-white outline-none"
+                >
+                  <option value="khac">Giới tính...</option>
+                  <option value="nam">Nam</option>
+                  <option value="nu">Nữ</option>
+                </select>
                 <input
                   type="text"
                   value={newNickname}
                   onChange={(e) => setNewNickname(e.target.value)}
-                  placeholder="Tên gọi ở nhà (tùy chọn)"
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  placeholder="Tên ở nhà"
+                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none"
                 />
                 <input
                   type="text"
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
-                  placeholder="Lưu ý đặc biệt (nhút nhát, dị ứng...)"
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  placeholder="Lưu ý..."
+                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none"
                 />
                 <button
                   type="button"
@@ -788,17 +962,21 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                   onClick={async () => {
                     await onSaveStudent({
                       fullName: newName.trim(),
+                      birthDate: newBirthDate || "",
+                      gender: newGender,
                       nickname: newNickname.trim(),
                       notes: newNotes.trim(),
                       sortOrder: activeStudents.length + 1,
                     });
                     setNewName("");
+                    setNewBirthDate("");
+                    setNewGender("khac");
                     setNewNickname("");
                     setNewNotes("");
                   }}
-                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                  className="sm:col-span-1 px-3 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-semibold cursor-pointer"
                 >
-                  + Thêm bé
+                  + Thêm
                 </button>
               </div>
             )}
@@ -807,7 +985,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 text-xs">
             {activeStudents.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
-                Chưa có học sinh nào. Hãy dán nhanh danh sách lớp ở khung phía trên!
+                Chưa có học sinh nào. Hãy bấm <strong>Nhập từ Excel (.xlsx)</strong> hoặc dán nhanh danh sách lớp ở khung phía trên!
               </div>
             ) : (
               activeStudents.map((st, idx) => (
@@ -817,10 +995,20 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-800">
-                        {st.fullName}
+                      <div className="font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                        <span>{st.fullName}</span>
                         {st.nickname && (
-                          <span className="ml-1.5 font-normal text-slate-400">({st.nickname})</span>
+                          <span className="font-normal text-slate-400">({st.nickname})</span>
+                        )}
+                        {st.gender !== "khac" && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                            {st.gender === "nam" ? "Nam" : "Nữ"}
+                          </span>
+                        )}
+                        {st.birthDate && (
+                          <span className="text-[11px] font-normal text-slate-500">
+                            • {formatShortVnDate(st.birthDate)}
+                          </span>
                         )}
                       </div>
                       {st.notes && <div className="text-[11px] text-amber-700">{st.notes}</div>}

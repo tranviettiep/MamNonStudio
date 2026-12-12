@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "docx": "^9.1.1",
+    "exceljs": "^4.4.0",
     "mammoth": "^1.8.0",
     "pdfjs-dist": "^4.10.38",
     "zod": "^3.24.2"

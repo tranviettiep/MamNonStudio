@@ -447,6 +447,57 @@ export const StudentAssessmentSchema = z.object({
 });
 export type StudentAssessment = z.infer<typeof StudentAssessmentSchema>;
 
+// === Phase 4: Monthly Meal Attendance & Periodic Health Checks ===
+
+export const MonthlyMealCalendarSchema = z.object({
+  id: z.string().optional(),
+  schoolYearId: z.string().nullable().optional(),
+  yearMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  excludedDates: z.array(z.string()).default([]),
+  note: z.string().default(""),
+  updatedAt: z.string().optional(),
+});
+export type MonthlyMealCalendar = z.infer<typeof MonthlyMealCalendarSchema>;
+
+export const WeightStatusSchema = z.enum(["normal", "underweight", "none"]);
+export type WeightStatus = z.infer<typeof WeightStatusSchema>;
+
+export const HeightStatusSchema = z.enum(["normal", "stunted", "none"]);
+export type HeightStatus = z.infer<typeof HeightStatusSchema>;
+
+export const BmiStatusSchema = z.enum(["normal", "overweight", "obese"]);
+export type BmiStatus = z.infer<typeof BmiStatusSchema>;
+
+export const HealthCheckRoundSchema = z.object({
+  id: z.string(),
+  schoolYearId: z.string().nullable().optional(),
+  roundNumber: z.number().int().min(1).max(12).default(1),
+  title: z.string().default(""),
+  checkDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  authorityName: z.string().default(""),
+  campusName: z.string().default(""),
+  locationName: z.string().default(""),
+  principalName: z.string().default(""),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+export type HealthCheckRound = z.infer<typeof HealthCheckRoundSchema>;
+
+export const HealthMeasurementSchema = z.object({
+  id: z.string().optional(),
+  roundId: z.string(),
+  studentId: z.string(),
+  weightKg: z.number().nullable().optional(),
+  heightCm: z.number().nullable().optional(),
+  weightStatus: WeightStatusSchema.default("normal"),
+  heightStatus: HeightStatusSchema.default("normal"),
+  bmiStatus: BmiStatusSchema.default("normal"),
+  manualOverride: z.boolean().default(false),
+  note: z.string().default(""),
+  updatedAt: z.string().optional(),
+});
+export type HealthMeasurement = z.infer<typeof HealthMeasurementSchema>;
+
 // === Date & Vietnamese formatting helpers ===
 
 export function dayOfWeekLabel(dayOfWeek: number): string {

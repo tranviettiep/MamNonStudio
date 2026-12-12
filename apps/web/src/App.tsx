@@ -17,7 +17,10 @@ import {
   type AttendanceRecord,
   type ClassProfile,
   type DayPlan,
+  type HealthCheckRound,
+  type HealthMeasurement,
   type LessonPlan,
+  type MonthlyMealCalendar,
   type SchoolYear,
   type Student,
   type StudentAssessment,
@@ -66,11 +69,17 @@ import {
 import {
   addStudentsBulk,
   deleteAssessment,
+  deleteHealthCheckRound,
   deleteStudent,
+  importClassroomExcelData,
   loadClassroomData,
   saveAssessment,
   saveDailyAttendanceAndSyncDiary,
+  saveHealthCheckRound,
+  saveHealthMeasurementsBulk,
+  saveMonthlyMealCalendar,
   saveStudent,
+  upsertAttendanceBulk,
 } from "./lib/classroom-api";
 import { studioPwa, type PwaState } from "./lib/pwa";
 import { supabase } from "./lib/supabase";
@@ -94,6 +103,9 @@ export const App: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
+  const [monthlyMealCalendars, setMonthlyMealCalendars] = useState<MonthlyMealCalendar[]>([]);
+  const [healthRounds, setHealthRounds] = useState<HealthCheckRound[]>([]);
+  const [healthMeasurements, setHealthMeasurements] = useState<HealthMeasurement[]>([]);
 
   const [activeGameAsset, setActiveGameAsset] = useState<TeachingAsset | null>(null);
   const [activeSlideAsset, setActiveSlideAsset] = useState<TeachingAsset | null>(null);
@@ -165,6 +177,9 @@ export const App: React.FC = () => {
       setStudents(classroom.students);
       setAttendanceRecords(classroom.attendanceRecords);
       setAssessments(classroom.assessments);
+      setMonthlyMealCalendars(classroom.monthlyMealCalendars);
+      setHealthRounds(classroom.healthRounds);
+      setHealthMeasurements(classroom.healthMeasurements);
       setSelection((prev) => {
         if (prev) return prev;
         const firstTheme = data.themes.find((t) => t.orderIndex !== null) ?? data.themes[0];
@@ -210,6 +225,15 @@ export const App: React.FC = () => {
         void refreshWorkspace();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "student_assessments" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "monthly_meal_calendars" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "health_check_rounds" }, () => {
+        void refreshWorkspace();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "health_measurements" }, () => {
         void refreshWorkspace();
       })
       .subscribe();
@@ -730,6 +754,9 @@ export const App: React.FC = () => {
             students={students}
             attendanceRecords={attendanceRecords}
             assessments={assessments}
+            monthlyMealCalendars={monthlyMealCalendars}
+            healthRounds={healthRounds}
+            healthMeasurements={healthMeasurements}
             onAddStudentsBulk={async (rawLines) => {
               const count = await addStudentsBulk(
                 userId,
@@ -764,6 +791,77 @@ export const App: React.FC = () => {
                   ? "Đã lưu điểm danh và tự động đổ Sĩ số/Vắng/Lý do sang mục VI. Nhật ký ngày!"
                   : "Đã lưu bảng điểm danh ngày!",
               );
+            }}
+            onToggleSingleAttendance={async (studentId, dateIso, nextStatus) => {
+              await upsertAttendanceBulk({
+                userId,
+                entries: [{ studentId, attendanceDate: dateIso, status: nextStatus }],
+              });
+              await refreshWorkspace();
+            }}
+            onMarkWholeDayPresent={async (dateIso, studentIds) => {
+              await upsertAttendanceBulk({
+                userId,
+                entries: studentIds.map((studentId) => ({
+                  studentId,
+                  attendanceDate: dateIso,
+                  status: "present",
+                })),
+              });
+              await refreshWorkspace();
+              showToast(`Đã chấm cả lớp có mặt (1 công ăn) ngày ${dateIso}!`);
+            }}
+            onSaveExcludedDates={async (yearMonth, excludedDates) => {
+              await saveMonthlyMealCalendar({
+                userId,
+                schoolYearId: schoolYear?.id ?? null,
+                yearMonth,
+                excludedDates,
+              });
+              await refreshWorkspace();
+              showToast("Đã cập nhật ngày nghỉ lễ / không ăn trong tháng.");
+            }}
+            onSaveHealthRound={async (round) => {
+              const id = await saveHealthCheckRound({
+                userId,
+                schoolYearId: schoolYear?.id ?? null,
+                round,
+              });
+              await refreshWorkspace();
+              showToast(`Đã lưu thông tin đợt cân đo Lần ${round.roundNumber}.`);
+              return id;
+            }}
+            onDeleteHealthRound={async (roundId) => {
+              await deleteHealthCheckRound(userId, roundId);
+              await refreshWorkspace();
+              showToast("Đã xóa đợt cân đo.");
+            }}
+            onSaveHealthMeasurements={async (roundId, measurements) => {
+              await saveHealthMeasurementsBulk({
+                userId,
+                roundId,
+                measurements,
+              });
+              await refreshWorkspace();
+              showToast("Đã lưu bảng kết quả cân đo sức khỏe!");
+            }}
+            onImportClassroomExcel={async (parsed) => {
+              const res = await importClassroomExcelData({
+                userId,
+                schoolYearId: schoolYear?.id ?? null,
+                existingStudents: students,
+                parsed,
+              });
+              await refreshWorkspace();
+              if (res.kind === "health_check") {
+                showToast(
+                  `Đã nhập file Cân đo: +${res.addedStudents} trẻ mới, cập nhật ${res.updatedStudents} trẻ, nạp ${res.importedRecords} kết quả cân đo!`,
+                );
+              } else {
+                showToast(
+                  `Đã nhập file Công ăn T${res.yearMonth}: +${res.addedStudents} trẻ mới, nạp ${res.importedRecords} lượt chấm công ăn!`,
+                );
+              }
             }}
             onSaveAssessment={async (params) => {
               await saveAssessment({ userId, ...params });
