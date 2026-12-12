@@ -28,6 +28,9 @@ interface TeachingAssetsHubProps {
   profile: ClassProfile;
   assets: TeachingAsset[];
   lessons: LessonPlan[];
+  filter?: "all" | TeachingAssetType;
+  onFilterChange?: (next: "all" | TeachingAssetType) => void;
+  showInlineFilter?: boolean;
   onCreateAsset: (params: {
     assetType: TeachingAssetType;
     title: string;
@@ -45,6 +48,9 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
   profile,
   assets,
   lessons,
+  filter: controlledFilter,
+  onFilterChange,
+  showInlineFilter = false,
   onCreateAsset,
   onUploadFile,
   onDeleteAsset,
@@ -52,7 +58,12 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
   onLaunchSlide,
   onLaunchWorksheet,
 }) => {
-  const [filter, setFilter] = useState<"all" | TeachingAssetType>("all");
+  const [localFilter, setLocalFilter] = useState<"all" | TeachingAssetType>("all");
+  const filter = controlledFilter ?? localFilter;
+  const setFilter = (next: "all" | TeachingAssetType) => {
+    setLocalFilter(next);
+    onFilterChange?.(next);
+  };
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -154,7 +165,7 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
+    <div className="w-full p-4 sm:p-6 space-y-5">
       {/* Thanh hành động tạo mới gọn */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -211,8 +222,8 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
         </div>
       </div>
 
-      {/* Bộ lọc loại học liệu */}
-      <div className="flex flex-wrap gap-1.5 text-xs">
+      {/* Bộ lọc loại học liệu: hiện trên di động hoặc khi Sidebar đang thu gọn */}
+      <div className={`${showInlineFilter ? "flex" : "flex lg:hidden"} flex-wrap gap-1.5 text-xs`}>
         {(
           [
             ["all", `Tất cả (${assets.length})`],
@@ -237,13 +248,13 @@ export const TeachingAssetsHub: React.FC<TeachingAssetsHubProps> = ({
         ))}
       </div>
 
-      {/* Lưới thẻ học liệu */}
+      {/* Lưới thẻ học liệu giãn đều theo chiều rộng màn hình */}
       {filtered.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-xs text-slate-400">
           Chưa có học liệu nào trong mục này. Cô bấm nút tạo nhanh ở phía trên hoặc nhờ AI sinh trực tiếp từ Giáo án nhé!
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">
           {filtered.map((asset) => {
             const meta = typeMeta(asset.assetType);
             const Icon = meta.icon;

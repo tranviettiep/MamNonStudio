@@ -58,6 +58,9 @@ interface ClassroomHubProps {
   monthlyMealCalendars: MonthlyMealCalendar[];
   healthRounds: HealthCheckRound[];
   healthMeasurements: HealthMeasurement[];
+  activeTab?: ClassroomTab;
+  onTabChange?: (tab: ClassroomTab) => void;
+  showInlineTabs?: boolean;
   onAddStudentsBulk: (rawLines: string) => Promise<void>;
   onSaveStudent: (student: Partial<Student> & { fullName: string }) => Promise<void>;
   onDeleteStudent: (studentId: string) => Promise<void>;
@@ -112,7 +115,30 @@ interface ClassroomHubProps {
   onDeleteAssessment: (assessmentId: string) => Promise<void>;
 }
 
-type ClassroomTab = "attendance" | "monthly" | "health" | "assessments" | "roster";
+export type ClassroomTab = "attendance" | "monthly" | "health" | "assessments" | "roster";
+
+const CLASSROOM_TAB_META: Record<ClassroomTab, { title: string; subtitle: string }> = {
+  attendance: {
+    title: "Điểm danh ngày",
+    subtitle: "Chấm có mặt/vắng 1 chạm, tự đồng bộ sang mục VI. Nhật ký ngày và sổ công ăn tháng.",
+  },
+  monthly: {
+    title: "Sổ Công ăn tháng",
+    subtitle: "Tổng hợp ngày ăn chuẩn, công ăn thừa và báo ăn bếp từng ngày theo đúng mẫu Excel.",
+  },
+  health: {
+    title: "Cân đo Sức khỏe định kỳ",
+    subtitle: "Theo dõi cân nặng, chiều cao theo từng đợt và tự phân loại chuẩn WHO 2006/2007.",
+  },
+  assessments: {
+    title: "Đánh giá trẻ",
+    subtitle: "Ghi nhận xét cuối ngày và đánh giá mức độ đạt mục tiêu MT/CS theo từng chủ đề.",
+  },
+  roster: {
+    title: "Danh sách lớp",
+    subtitle: "Quản lý hồ sơ trẻ, ngày sinh, giới tính hoặc nhập nhanh hàng loạt từ file Excel.",
+  },
+};
 
 interface DraftAttendanceRow {
   studentId: string;
@@ -132,6 +158,9 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   monthlyMealCalendars,
   healthRounds,
   healthMeasurements,
+  activeTab: controlledTab,
+  onTabChange,
+  showInlineTabs = false,
   onAddStudentsBulk,
   onSaveStudent,
   onDeleteStudent,
@@ -146,7 +175,12 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   onSaveAssessment,
   onDeleteAssessment,
 }) => {
-  const [tab, setTab] = useState<ClassroomTab>("attendance");
+  const [localTab, setLocalTab] = useState<ClassroomTab>("attendance");
+  const tab = controlledTab ?? localTab;
+  const setTab = (next: ClassroomTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const activeStudents = useMemo(() => students.filter((s) => s.isActive), [students]);
 
   // All day plans indexed by ISO date for auto-syncing Attendance -> VI. Nhật ký ngày
@@ -344,12 +378,10 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
 
   const studentsById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
+  const currentMeta = CLASSROOM_TAB_META[tab];
+
   return (
-    <div
-      className={`${
-        tab === "monthly" || tab === "health" ? "max-w-7xl" : "max-w-5xl"
-      } mx-auto p-4 sm:p-6 space-y-5`}
-    >
+    <div className="w-full p-4 sm:p-6 space-y-5">
       <input
         ref={rosterFileInputRef}
         type="file"
@@ -358,18 +390,23 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
         className="hidden"
       />
 
-      {/* Header + 5 tabs gọn */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Lớp học: {profile.className} ({activeStudents.length} trẻ)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Điểm danh ngày, sổ công ăn tháng, cân đo sức khỏe định kỳ (WHO) & đánh giá trẻ.
-          </p>
+      {/* Header đồng nhất chiều rộng full-width — không nhảy vị trí tab */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              {currentMeta.title} — {profile.className} ({activeStudents.length} trẻ)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">{currentMeta.subtitle}</p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
+        {/* Thanh tab ngang gọn chỉ hiện trên di động (< lg) hoặc khi Sidebar desktop đang thu gọn */}
+        <div
+          className={`${
+            showInlineTabs ? "flex" : "flex lg:hidden"
+          } flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs w-fit max-w-full`}
+        >
           {(
             [
               ["attendance", "Điểm danh ngày", CheckCircle2],
@@ -535,9 +572,9 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
               return (
                 <div
                   key={st.id}
-                  className="p-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs hover:bg-slate-50/60"
+                  className="p-3 flex flex-col md:flex-row md:items-center gap-2.5 md:gap-4 text-xs hover:bg-slate-50/60"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 md:w-56 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0 md:w-60 shrink-0">
                     <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>

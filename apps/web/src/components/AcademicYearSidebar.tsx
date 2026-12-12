@@ -43,6 +43,7 @@ interface AcademicYearSidebarProps {
   onReorderTheme: (themeId: string, direction: "up" | "down") => void;
   onToggleSchedule: (theme: ThemePlan, schedule: boolean) => void;
   onCloseDrawer?: () => void;
+  embedded?: boolean;
 }
 
 export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
@@ -56,6 +57,7 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
   onReorderTheme,
   onToggleSchedule,
   onCloseDrawer,
+  embedded = false,
 }) => {
   const [query, setQuery] = useState("");
   const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>(() => {
@@ -404,10 +406,18 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
     );
   };
 
+  const WrapperTag = embedded ? "div" : "aside";
+
   return (
-    <aside className="w-full lg:w-[340px] xl:w-[360px] shrink-0 bg-white border-r border-slate-200/90 flex flex-col h-full">
+    <WrapperTag
+      className={
+        embedded
+          ? "w-full flex flex-col flex-1 min-h-0 bg-slate-50/40"
+          : "w-full lg:w-[340px] xl:w-[360px] shrink-0 bg-white border-r border-slate-200/90 flex flex-col h-full"
+      }
+    >
       {/* Header Panel phải */}
-      <div className="p-3.5 border-b border-slate-100 space-y-2.5">
+      <div className={`${embedded ? "px-3 py-2.5" : "p-3.5"} border-b border-slate-100 space-y-2`}>
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
@@ -504,6 +514,6 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
           )}
         </div>
       </div>
-    </aside>
+    </WrapperTag>
   );
 };

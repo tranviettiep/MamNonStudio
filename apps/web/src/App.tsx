@@ -29,8 +29,14 @@ import {
   type WeekPlan,
 } from "@mamnonstudio/shared";
 import type { LessonConfig } from "@mamnonstudio/game-engine";
-import { AcademicYearSidebar, type SelectionTarget } from "./components/AcademicYearSidebar";
+import type { SelectionTarget } from "./components/AcademicYearSidebar";
 import { AiRequestModal, type AiRequestDraft } from "./components/AiRequestModal";
+import {
+  AppSidebar,
+  type ClassroomTab,
+  type MediaFilter,
+  type ModuleSection,
+} from "./components/AppSidebar";
 import { AuthGate } from "./components/AuthGate";
 import { ClassroomHub } from "./components/ClassroomHub";
 import { CreateThemeModal } from "./components/CreateThemeModal";
@@ -88,8 +94,6 @@ const LazyMamNonGamePlayer = lazy(() =>
   import("@mamnonstudio/game-engine").then((m) => ({ default: m.MamNonGamePlayer })),
 );
 
-type ModuleSection = "notebook" | "media" | "classroom";
-
 export const App: React.FC = () => {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -115,6 +119,9 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [section, setSection] = useState<ModuleSection>("notebook");
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all");
+  const [classroomTab, setClassroomTab] = useState<ClassroomTab>("attendance");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selection, setSelection] = useState<SelectionTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -310,22 +317,25 @@ export const App: React.FC = () => {
     }
   };
 
+  const activeStudentCount = useMemo(
+    () => students.filter((s) => s.isActive).length,
+    [students],
+  );
+
   return (
     <div className="h-[100dvh] flex flex-col bg-slate-50 overflow-hidden safe-top">
-      {/* Topbar gọn sạch, tự thích ứng Desktop / Tablet / Mobile */}
+      {/* Topbar gọn sạch: Brand & Tên lớp bên trái, thao tác hệ thống bên phải */}
       <header className="h-14 shrink-0 bg-white border-b border-slate-200/90 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {section === "notebook" && (
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-bold shrink-0 cursor-pointer"
-              aria-label="Mở cây 35 tuần"
-            >
-              <Menu size={16} />
-              <span className="hidden xs:inline">35 tuần</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(true)}
+            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-bold shrink-0 cursor-pointer"
+            aria-label="Mở danh mục điều hướng"
+          >
+            <Menu size={16} />
+            <span className="hidden xs:inline">Danh mục</span>
+          </button>
 
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
             <BookOpen size={17} />
@@ -338,46 +348,6 @@ export const App: React.FC = () => {
               {profile.className} • {profile.schoolName}
             </div>
           </div>
-
-          {/* 3 phân hệ trên Desktop (Di động chuyển xuống Bottom Nav Bar cho tiện ngón tay cái) */}
-          <nav className="ml-2 hidden lg:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setSection("notebook")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                section === "notebook"
-                  ? "bg-white text-orange-700 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <BookOpen size={14} />
-              Sổ giáo án
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection("media")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                section === "media"
-                  ? "bg-white text-orange-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <Gamepad2 size={14} />
-              Trò chơi & Slide
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection("classroom")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
-                section === "classroom"
-                  ? "bg-white text-orange-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <Users size={14} />
-              Điểm danh & Đánh giá
-            </button>
-          </nav>
         </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -427,77 +397,95 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Nội dung chính */}
-      {section === "notebook" ? (
-        <div className="flex-1 flex min-h-0 overflow-hidden relative">
-          {/* Panel trái trên Desktop (luôn hiện ở >= 1024px) */}
-          <div className="hidden lg:flex h-full shrink-0">
-            <AcademicYearSidebar
-              schoolYear={schoolYear}
-              themes={themes}
-              weeks={weeks}
-              lessons={lessons}
-              selection={selection}
-              onSelect={setSelection}
-              onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
-              onReorderTheme={async (themeId, dir) => {
-                await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
-                await refreshWorkspace();
-                showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
-              }}
-              onToggleSchedule={async (t, schedule) => {
-                await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
-                await refreshWorkspace();
-                showToast(
-                  schedule
-                    ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
-                    : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
-                );
-              }}
+      {/* Khung chính thống nhất: Sidebar trái cố định + Vùng nội dung full-width bên phải */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Sidebar trái trên Desktop (>= 1024px) */}
+        <div className="hidden lg:flex h-full shrink-0">
+          <AppSidebar
+            section={section}
+            onSelectSection={setSection}
+            mediaFilter={mediaFilter}
+            onSelectMediaFilter={setMediaFilter}
+            classroomTab={classroomTab}
+            onSelectClassroomTab={setClassroomTab}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+            schoolYear={schoolYear}
+            themes={themes}
+            weeks={weeks}
+            lessons={lessons}
+            assets={assets}
+            activeStudentCount={activeStudentCount}
+            selection={selection}
+            onSelectNotebookTarget={setSelection}
+            onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
+            onReorderTheme={async (themeId, dir) => {
+              await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
+              await refreshWorkspace();
+              showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
+            }}
+            onToggleSchedule={async (t, schedule) => {
+              await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+              await refreshWorkspace();
+              showToast(
+                schedule
+                  ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
+                  : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
+              );
+            }}
+          />
+        </div>
+
+        {/* Ngăn kéo trượt Sidebar chung trên Điện thoại / Tablet (< 1024px) */}
+        {mobileSidebarOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+              onClick={() => setMobileSidebarOpen(false)}
             />
-          </div>
-
-          {/* Ngăn kéo trượt Cây 35 tuần trên Điện thoại / Tablet (< 1024px) */}
-          {mobileSidebarOpen && (
-            <div className="fixed inset-0 z-40 lg:hidden flex">
-              <div
-                className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-                onClick={() => setMobileSidebarOpen(false)}
+            <div className="relative z-10 w-[86vw] max-w-[340px] h-full bg-white shadow-2xl flex">
+              <AppSidebar
+                section={section}
+                onSelectSection={setSection}
+                mediaFilter={mediaFilter}
+                onSelectMediaFilter={setMediaFilter}
+                classroomTab={classroomTab}
+                onSelectClassroomTab={setClassroomTab}
+                onCloseDrawer={() => setMobileSidebarOpen(false)}
+                schoolYear={schoolYear}
+                themes={themes}
+                weeks={weeks}
+                lessons={lessons}
+                assets={assets}
+                activeStudentCount={activeStudentCount}
+                selection={selection}
+                onSelectNotebookTarget={setSelection}
+                onOpenCreateTheme={(scheduled) => {
+                  setMobileSidebarOpen(false);
+                  setCreateThemeScheduled(scheduled);
+                }}
+                onReorderTheme={async (themeId, dir) => {
+                  await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
+                  await refreshWorkspace();
+                  showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
+                }}
+                onToggleSchedule={async (t, schedule) => {
+                  await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
+                  await refreshWorkspace();
+                  showToast(
+                    schedule
+                      ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
+                      : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
+                  );
+                }}
               />
-              <div className="relative z-10 w-[86vw] max-w-[350px] h-full bg-white shadow-2xl flex">
-                <AcademicYearSidebar
-                  schoolYear={schoolYear}
-                  themes={themes}
-                  weeks={weeks}
-                  lessons={lessons}
-                  selection={selection}
-                  onSelect={setSelection}
-                  onOpenCreateTheme={(scheduled) => {
-                    setMobileSidebarOpen(false);
-                    setCreateThemeScheduled(scheduled);
-                  }}
-                  onReorderTheme={async (themeId, dir) => {
-                    await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
-                    await refreshWorkspace();
-                    showToast("Đã cập nhật thứ tự và tự tính lại lịch tuần.");
-                  }}
-                  onToggleSchedule={async (t, schedule) => {
-                    await toggleThemeScheduled(userId, t, schedule, schoolYear, themes, weeks);
-                    await refreshWorkspace();
-                    showToast(
-                      schedule
-                        ? `Đã xếp "${t.themeName}" vào lịch 35 tuần.`
-                        : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
-                    );
-                  }}
-                  onCloseDrawer={() => setMobileSidebarOpen(false)}
-                />
-              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Vùng làm việc chính bên phải (Chỉ hiện 1 thực thể đang chọn) */}
-          <main className="flex-1 overflow-y-auto p-3.5 sm:p-6">
+        {/* Vùng làm việc chính bên phải (full-width đồng nhất ở mọi phân hệ) */}
+        {section === "notebook" ? (
+          <main className="flex-1 min-w-0 overflow-y-auto p-3.5 sm:p-6">
             {themes.length === 0 && !loading ? (
               <div className="max-w-xl mx-auto mt-12 bg-white rounded-3xl border border-slate-200/90 p-8 text-center space-y-4 shadow-sm">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
@@ -712,51 +700,56 @@ export const App: React.FC = () => {
               />
             ) : (
               <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                Chọn một Chủ đề, Tuần hoặc Ngày ở bảng bên phải để bắt đầu làm việc.
+                Chọn một Chủ đề, Tuần hoặc Ngày ở danh mục bên trái để bắt đầu làm việc.
               </div>
             )}
           </main>
-        </div>
-      ) : section === "media" ? (
-        <div className="flex-1 overflow-y-auto">
-          <TeachingAssetsHub
-            profile={profile}
-            assets={assets}
-            lessons={lessons}
-            onCreateAsset={async (params) => {
-              const created = await createTeachingAsset({ userId, ...params });
-              await refreshWorkspace();
-              showToast(`Đã tạo học liệu "${created.title}".`);
-              return created;
-            }}
-            onUploadFile={async (file, lessonId) => {
-              await uploadTeachingFile({ userId, file, lessonId });
-              await refreshWorkspace();
-              showToast(`Đã tải lên tệp "${file.name}".`);
-            }}
-            onDeleteAsset={async (asset) => {
-              await deleteTeachingAsset(userId, asset);
-              await refreshWorkspace();
-              showToast(`Đã xóa học liệu "${asset.title}".`);
-            }}
-            onLaunchGame={(a) => setActiveGameAsset(a)}
-            onLaunchSlide={(a) => setActiveSlideAsset(a)}
-            onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
-          />
-        </div>
-      ) : (
-        <div className="flex-1 overflow-y-auto">
-          <ClassroomHub
-            profile={profile}
-            schoolYear={schoolYear}
-            themes={themes}
-            weeks={weeks}
-            students={students}
-            attendanceRecords={attendanceRecords}
-            assessments={assessments}
-            monthlyMealCalendars={monthlyMealCalendars}
-            healthRounds={healthRounds}
-            healthMeasurements={healthMeasurements}
+        ) : section === "media" ? (
+          <main className="flex-1 min-w-0 overflow-y-auto">
+            <TeachingAssetsHub
+              profile={profile}
+              assets={assets}
+              lessons={lessons}
+              filter={mediaFilter}
+              onFilterChange={setMediaFilter}
+              showInlineFilter={sidebarCollapsed}
+              onCreateAsset={async (params) => {
+                const created = await createTeachingAsset({ userId, ...params });
+                await refreshWorkspace();
+                showToast(`Đã tạo học liệu "${created.title}".`);
+                return created;
+              }}
+              onUploadFile={async (file, lessonId) => {
+                await uploadTeachingFile({ userId, file, lessonId });
+                await refreshWorkspace();
+                showToast(`Đã tải lên tệp "${file.name}".`);
+              }}
+              onDeleteAsset={async (asset) => {
+                await deleteTeachingAsset(userId, asset);
+                await refreshWorkspace();
+                showToast(`Đã xóa học liệu "${asset.title}".`);
+              }}
+              onLaunchGame={(a) => setActiveGameAsset(a)}
+              onLaunchSlide={(a) => setActiveSlideAsset(a)}
+              onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
+            />
+          </main>
+        ) : (
+          <main className="flex-1 min-w-0 overflow-y-auto">
+            <ClassroomHub
+              profile={profile}
+              schoolYear={schoolYear}
+              themes={themes}
+              weeks={weeks}
+              students={students}
+              attendanceRecords={attendanceRecords}
+              assessments={assessments}
+              monthlyMealCalendars={monthlyMealCalendars}
+              healthRounds={healthRounds}
+              healthMeasurements={healthMeasurements}
+              activeTab={classroomTab}
+              onTabChange={setClassroomTab}
+              showInlineTabs={sidebarCollapsed}
             onAddStudentsBulk={async (rawLines) => {
               const count = await addStudentsBulk(
                 userId,
@@ -874,8 +867,9 @@ export const App: React.FC = () => {
               showToast("Đã xóa nhận xét.");
             }}
           />
-        </div>
-      )}
+          </main>
+        )}
+      </div>
 
       {/* Trình chơi Trò chơi 12 chặng toàn màn hình (Code-split lazy load) */}
       {activeGameAsset && (activeGameAsset.payload.config as LessonConfig | undefined) && (
@@ -938,7 +932,7 @@ export const App: React.FC = () => {
           [
             ["notebook", "Sổ giáo án", BookOpen],
             ["media", "Trò chơi & Slide", Gamepad2],
-            ["classroom", "Điểm danh", Users],
+            ["classroom", "Quản lý lớp", Users],
           ] as const
         ).map(([id, label, Icon]) => {
           const active = section === id;
