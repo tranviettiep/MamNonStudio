@@ -278,6 +278,11 @@ export const App: React.FC = () => {
     return lessons.find((l) => l.id === selection.lessonId) ?? null;
   }, [selection, lessons]);
 
+  const activeStudentCount = useMemo(
+    () => students.filter((s) => s.isActive).length,
+    [students],
+  );
+
   if (!authReady) {
     return (
       <div className="h-[100dvh] flex items-center justify-center bg-slate-50 text-slate-400">
@@ -316,11 +321,6 @@ export const App: React.FC = () => {
       setSeeding(false);
     }
   };
-
-  const activeStudentCount = useMemo(
-    () => students.filter((s) => s.isActive).length,
-    [students],
-  );
 
   return (
     <div className="h-[100dvh] flex flex-col bg-slate-50 overflow-hidden safe-top">
