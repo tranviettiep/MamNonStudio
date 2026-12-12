@@ -17,6 +17,7 @@ import {
   type WeekPlan,
 } from "@mamnonstudio/shared";
 import { downloadBlob } from "../lib/download";
+import { AutoResizeTextarea } from "./AutoResizeTextarea";
 
 interface DayDetailPanelProps {
   week: WeekPlan;
@@ -210,8 +211,8 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
               <option value="ND4">ND4</option>
             </select>
           </div>
-          <textarea
-            rows={4}
+          <AutoResizeTextarea
+            rows={3}
             value={draft.afternoonActivity}
             onChange={(e) => {
               setDraft({ ...draft, afternoonActivity: e.target.value });
@@ -265,7 +266,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
             placeholder="Lý do vắng..."
             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200"
           />
-          <textarea
+          <AutoResizeTextarea
             rows={2}
             value={draft.diary.knowledgeSkills}
             onChange={(e) => {

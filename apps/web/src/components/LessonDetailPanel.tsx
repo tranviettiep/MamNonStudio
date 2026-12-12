@@ -25,6 +25,7 @@ import {
 } from "@mamnonstudio/shared";
 import { getSignedFileUrl } from "../lib/assets-api";
 import { downloadBlob } from "../lib/download";
+import { AutoResizeTextarea } from "./AutoResizeTextarea";
 
 interface LessonDetailPanelProps {
   lesson: LessonPlan;
@@ -323,7 +324,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
           ).map(([key, label]) => (
             <div key={key}>
               <label className="block font-semibold text-slate-500 mb-1">{label}</label>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={draft.objectives[key].join("\n")}
                 onChange={(e) => {
@@ -337,7 +338,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
                   });
                   setDirty(true);
                 }}
-                className="w-full p-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
               />
             </div>
           ))}
@@ -347,8 +348,8 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
           <div className="font-bold text-slate-800">II. Chuẩn bị</div>
           <div>
             <label className="block font-semibold text-slate-500 mb-1">Đồ dùng của cô</label>
-            <textarea
-              rows={3}
+            <AutoResizeTextarea
+              rows={2}
               value={draft.preparation.teacher.join("\n")}
               onChange={(e) => {
                 setDraft({
@@ -361,13 +362,13 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
                 });
                 setDirty(true);
               }}
-              className="w-full p-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+              className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
             />
           </div>
           <div>
             <label className="block font-semibold text-slate-500 mb-1">Đồ dùng của trẻ</label>
-            <textarea
-              rows={3}
+            <AutoResizeTextarea
+              rows={2}
               value={draft.preparation.children.join("\n")}
               onChange={(e) => {
                 setDraft({
@@ -380,7 +381,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
                 });
                 setDirty(true);
               }}
-              className="w-full p-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+              className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
             />
           </div>
         </div>
@@ -436,8 +437,8 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-semibold text-slate-500 mb-1">Hoạt động của cô</label>
-                  <textarea
-                    rows={4}
+                  <AutoResizeTextarea
+                    rows={3}
                     value={step.teacherActivity}
                     onChange={(e) => updateStep(idx, { teacherActivity: e.target.value })}
                     className="w-full p-2.5 rounded-xl bg-white border border-slate-200 outline-none focus:border-orange-400"
@@ -445,8 +446,8 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-500 mb-1">Hoạt động của trẻ</label>
-                  <textarea
-                    rows={4}
+                  <AutoResizeTextarea
+                    rows={3}
                     value={step.childActivity}
                     onChange={(e) => updateStep(idx, { childActivity: e.target.value })}
                     className="w-full p-2.5 rounded-xl bg-white border border-slate-200 outline-none focus:border-orange-400"

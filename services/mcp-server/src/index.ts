@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -9,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function loadLocalEnvFile(filePath: string): void {
   if (!fs.existsSync(filePath)) return;
-  const raw = fs.readFileSync(filePath, "utf-8");
+  const raw = fs.readFileSync(filePath, "utf-8").replace(/^\uFEFF/, "");
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
@@ -35,8 +36,9 @@ async function main() {
     process.env.MAMNON_DATA_DIR ||
     path.resolve(__dirname, "..", "data");
 
-  // Load .env from data_dir (installed plugin) or workspace root (dev)
+  // Load .env from data_dir (installed plugin), legacy plugin-data path, or workspace root (dev)
   loadLocalEnvFile(path.join(dataDir, ".env"));
+  loadLocalEnvFile(path.join(os.homedir(), ".gemini", "config", "plugin-data", "mamnon-studio", ".env"));
   loadLocalEnvFile(path.resolve(__dirname, "..", ".env"));
 
   const appHtmlPath =
@@ -54,6 +56,7 @@ async function main() {
     teacherUserId: process.env.MAMNON_TEACHER_USER_ID || "",
     teacherEmail: process.env.MAMNON_TEACHER_EMAIL || "",
     teacherPassword: process.env.MAMNON_TEACHER_PASSWORD || "",
+    webAppUrl: process.env.MAMNON_WEB_APP_URL || "https://tranviettiep.github.io/MamNonStudio/",
     dataDir,
   });
 

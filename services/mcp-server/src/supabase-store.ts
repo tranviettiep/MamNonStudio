@@ -21,6 +21,7 @@ export interface SupabaseStoreConfig {
   teacherUserId: string;
   teacherEmail?: string;
   teacherPassword?: string;
+  webAppUrl?: string;
   dataDir: string;
 }
 
@@ -29,6 +30,7 @@ export class SupabaseNotebookStore {
   teacherUserId: string;
   readonly teacherEmail: string;
   readonly teacherPassword: string;
+  readonly webAppUrl: string;
   readonly dataDir: string;
   readonly referenceDir: string;
   readonly exportDir: string;
@@ -39,6 +41,7 @@ export class SupabaseNotebookStore {
     this.teacherUserId = config.teacherUserId.trim();
     this.teacherEmail = (config.teacherEmail || "").trim();
     this.teacherPassword = (config.teacherPassword || "").trim();
+    this.webAppUrl = (config.webAppUrl || "https://tranviettiep.github.io/MamNonStudio/").trim();
     this.dataDir = path.resolve(config.dataDir);
     this.referenceDir = path.join(this.dataDir, "MauCuaTruong");
     this.exportDir = path.join(this.dataDir, "GiaoAn_XuatRa");
@@ -93,6 +96,7 @@ export class SupabaseNotebookStore {
     configError?: string;
     classLabel?: string;
     schoolYearName?: string;
+    webAppUrl?: string;
     themes: Array<{
       id: string;
       themeName: string;
@@ -127,6 +131,7 @@ export class SupabaseNotebookStore {
       return {
         configured: false,
         configError: this.configError,
+        webAppUrl: this.webAppUrl,
         themes: [],
         pendingRequests: [],
       };
@@ -138,6 +143,7 @@ export class SupabaseNotebookStore {
       return {
         configured: false,
         configError: err instanceof Error ? err.message : "Đăng nhập Supabase thất bại.",
+        webAppUrl: this.webAppUrl,
         themes: [],
         pendingRequests: [],
       };
@@ -174,7 +180,7 @@ export class SupabaseNotebookStore {
         .eq("user_id", uid)
         .eq("status", "pending")
         .order("created_at", { ascending: false })
-        .limit(5),
+        .limit(10),
     ]);
 
     const daysByWeek = new Map<string, Array<Record<string, unknown>>>();
@@ -256,6 +262,7 @@ export class SupabaseNotebookStore {
       configured: true,
       classLabel: pRow ? `${pRow.class_name} • ${pRow.school_name}` : undefined,
       schoolYearName: yRow ? String(yRow.name) : undefined,
+      webAppUrl: this.webAppUrl,
       themes,
       pendingRequests,
     };
@@ -311,22 +318,47 @@ export class SupabaseNotebookStore {
     return String((data as Record<string, unknown>).id);
   }
 
-  async getLatestRequest(): Promise<{
+  async getLatestRequest(requestId?: string): Promise<{
     profile: ClassProfile;
     request: AiRequest | null;
   }> {
     const client = await this.ensureAuth();
     const profile = await this.getProfile();
-    const { data } = await client
-      .from("ai_requests")
-      .select("*")
-      .eq("user_id", this.teacherUserId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+
+    let data: Record<string, unknown> | null = null;
+    if (requestId) {
+      const res = await client
+        .from("ai_requests")
+        .select("*")
+        .eq("id", requestId)
+        .eq("user_id", this.teacherUserId)
+        .maybeSingle();
+      data = (res.data as Record<string, unknown> | null) ?? null;
+    } else {
+      const pendingRes = await client
+        .from("ai_requests")
+        .select("*")
+        .eq("user_id", this.teacherUserId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      data = (pendingRes.data as Record<string, unknown> | null) ?? null;
+
+      if (!data) {
+        const latestRes = await client
+          .from("ai_requests")
+          .select("*")
+          .eq("user_id", this.teacherUserId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        data = (latestRes.data as Record<string, unknown> | null) ?? null;
+      }
+    }
 
     if (!data) return { profile, request: null };
-    const r = data as Record<string, unknown>;
+    const r = data;
     return {
       profile,
       request: {
@@ -342,6 +374,27 @@ export class SupabaseNotebookStore {
         createdAt: String(r.created_at),
       },
     };
+  }
+
+  async deletePendingRequest(params: {
+    requestId?: string;
+    clearAll?: boolean;
+  }): Promise<number> {
+    const client = await this.ensureAuth();
+    let query = client
+      .from("ai_requests")
+      .delete()
+      .eq("user_id", this.teacherUserId)
+      .eq("status", "pending");
+
+    if (!params.clearAll) {
+      if (!params.requestId) return 0;
+      query = query.eq("id", params.requestId);
+    }
+
+    const { data, error } = await query.select("id");
+    if (error) throw error;
+    return Array.isArray(data) ? data.length : 0;
   }
 
   async markRequestDone(requestId: string, summary: string): Promise<void> {

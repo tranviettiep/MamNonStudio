@@ -17,6 +17,7 @@ import {
   type WeekPlan,
 } from "@mamnonstudio/shared";
 import { downloadBlob } from "../lib/download";
+import { AutoResizeTextarea } from "./AutoResizeTextarea";
 
 interface WeekDetailPanelProps {
   week: WeekPlan;
@@ -222,8 +223,8 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
                 <label className="block font-semibold text-slate-700 mb-1.5">
                   Đón trẻ & Trò chuyện sáng
                 </label>
-                <textarea
-                  rows={4}
+                <AutoResizeTextarea
+                  rows={3}
                   value={draft.greetingAndChat}
                   onChange={(e) => {
                     setDraft({ ...draft, greetingAndChat: e.target.value });
@@ -234,8 +235,8 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1.5">Thể dục sáng</label>
-                <textarea
-                  rows={5}
+                <AutoResizeTextarea
+                  rows={4}
                   value={draft.morningExercise}
                   onChange={(e) => {
                     setDraft({ ...draft, morningExercise: e.target.value });
@@ -289,7 +290,7 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
               {draft.cornerActivities.map((corner, idx) => (
                 <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                   <div className="font-bold text-slate-700">{corner.cornerName}</div>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={2}
                     value={corner.content}
                     placeholder="Nội dung chơi ở góc..."
@@ -299,7 +300,7 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
                       setDraft({ ...draft, cornerActivities: next });
                       setDirty(true);
                     }}
-                    className="w-full p-2.5 rounded-lg bg-white border border-slate-200"
+                    className="w-full p-2.5 rounded-lg bg-white border border-slate-200 outline-none focus:border-orange-400"
                   />
                 </div>
               ))}

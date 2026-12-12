@@ -7,12 +7,14 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  ExternalLink,
   FileSpreadsheet,
   Gamepad2,
   Presentation,
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   dayOfWeekShortLabel,
@@ -59,6 +61,7 @@ interface SidePaneState {
   configError?: string;
   classLabel?: string;
   schoolYearName?: string;
+  webAppUrl?: string;
   themes: CompactTheme[];
   pendingRequests: AiRequest[];
   notice?: string;
@@ -98,6 +101,53 @@ const BADGE_MAP: Record<string, string> = {
   teal: "bg-teal-500",
   slate: "bg-slate-500",
 };
+
+const MODE_LABELS: Record<AiRequestMode, string> = {
+  create_theme: "Kế hoạch chủ đề",
+  create_week: "Kế hoạch tuần",
+  create_lesson: "Soạn giáo án",
+  revise_lesson: "Nâng cấp giáo án",
+  create_game: "Trò chơi",
+  create_slide: "Slide 16:9",
+  create_worksheet: "Phiếu bài tập",
+  audit_file: "Kiểm duyệt",
+};
+
+function describeRequest(req: AiRequest): { title: string; subtitle: string } {
+  const p = req.payload ?? {};
+  const str = (key: string) => (typeof p[key] === "string" ? String(p[key]).trim() : "");
+  const topic = str("topic");
+  const branchName = str("branchName");
+  const themeName = str("themeName");
+  const domain = str("domain");
+  const instruction = str("instruction");
+  const weekNumber = typeof p.weekNumber === "number" ? p.weekNumber : null;
+  const weekCount = typeof p.weekCount === "number" ? p.weekCount : null;
+
+  let title = topic || branchName || themeName || MODE_LABELS[req.mode] || req.mode;
+  if (req.mode === "create_theme" && themeName) {
+    title = weekCount ? `${themeName} (${weekCount} tuần)` : themeName;
+  } else if (req.mode === "create_week") {
+    const wk = weekNumber ? `Tuần ${weekNumber}: ` : "";
+    title = `${wk}${branchName || themeName || "Kế hoạch tuần"}`;
+  }
+
+  const meta = [domain, branchName && branchName !== title ? branchName : "", themeName && !title.includes(themeName) ? themeName : ""]
+    .filter(Boolean)
+    .join(" • ");
+  const subtitle = instruction || meta;
+  return { title, subtitle };
+}
+
+function formatRequestTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  return `${hh}:${mm} ${dd}/${mo}`;
+}
 
 function extractStructured<T>(result: unknown): T | null {
   if (!result || typeof result !== "object") return null;
@@ -151,6 +201,19 @@ export const SidePaneApp: React.FC = () => {
 
   const canSendMessage = Boolean(app?.getHostCapabilities()?.message);
   const canCallServer = Boolean(app?.getHostCapabilities()?.serverTools);
+
+  const openWebApp = useCallback(async () => {
+    const url = state.webAppUrl || "https://tranviettiep.github.io/MamNonStudio/";
+    try {
+      if (app && app.getHostCapabilities()?.openLinks) {
+        await app.openLink({ url });
+        return;
+      }
+    } catch {
+      // Fallback to browser window.open below
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [app, state.webAppUrl]);
 
   const refresh = useCallback(async () => {
     if (!app || !isConnected || !canCallServer) return;
@@ -264,16 +327,33 @@ export const SidePaneApp: React.FC = () => {
     if (!app || !canSendMessage) return;
     setBusy(true);
     try {
+      const { title } = describeRequest(req);
       await app.sendMessage({
         role: "user",
         content: [
           {
             type: "text",
-            text: `Thực hiện yêu cầu đang chờ từ Web App (mã ${req.id}, chế độ ${req.mode}). Hãy gọi get_latest_request để lấy đầy đủ ngữ cảnh, thực hiện và lưu kết quả lên Supabase.`,
+            text: `Thực hiện yêu cầu đang chờ từ Web App: "${title}" (mã ${req.id}, chế độ ${req.mode}). Hãy gọi get_latest_request({ requestId: "${req.id}" }) để lấy đầy đủ ngữ cảnh, soạn theo Bộ Mẫu Chuẩn Tổng Hợp và lưu kết quả lên Supabase.`,
           },
         ],
       });
-      setStatusMsg("Đã đẩy yêu cầu từ Web App sang Trợ lý!");
+      setStatusMsg(`Đã đẩy "${title}" sang Trợ lý thực hiện!`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deletePendingRequest = async (opts: { requestId?: string; clearAll?: boolean }) => {
+    if (!app || !isConnected || !canCallServer) return;
+    setBusy(true);
+    try {
+      const res = await app.callServerTool({
+        name: "app_delete_request",
+        arguments: opts,
+      });
+      applyPayload(extractStructured<SidePaneState>(res));
+    } catch {
+      setStatusMsg("Không xóa được yêu cầu, cô vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -405,14 +485,25 @@ export const SidePaneApp: React.FC = () => {
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-          title="Làm mới"
-        >
-          <RefreshCw size={14} className={busy ? "animate-spin text-orange-500" : ""} />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void openWebApp()}
+            className="px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200/80 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+            title="Mở Web App MamNonStudio Online"
+          >
+            <ExternalLink size={12} />
+            Web App
+          </button>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+            title="Làm mới"
+          >
+            <RefreshCw size={14} className={busy ? "animate-spin text-orange-500" : ""} />
+          </button>
+        </div>
       </header>
 
       {/* Thông báo chưa cấu hình (nếu lần đầu cài) */}
@@ -427,20 +518,78 @@ export const SidePaneApp: React.FC = () => {
 
       {/* Yêu cầu đang chờ gửi từ Web App Online */}
       {state.pendingRequests.length > 0 && (
-        <div className="mx-3 mt-2.5 p-2.5 rounded-xl bg-violet-50 border border-violet-200 space-y-1.5 shrink-0">
-          <div className="text-[11px] font-bold text-violet-800 flex items-center gap-1.5">
-            <Bell size={13} />
-            Có {state.pendingRequests.length} yêu cầu mới gửi từ Web App
+        <div className="mx-3 mt-2.5 p-2.5 rounded-xl bg-violet-50 border border-violet-200 space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[11px] font-bold text-violet-800 flex items-center gap-1.5 min-w-0">
+              <Bell size={13} className="shrink-0" />
+              <span className="truncate">
+                Có {state.pendingRequests.length} yêu cầu chờ từ Web App
+              </span>
+            </div>
+            {state.pendingRequests.length > 1 && (
+              <button
+                type="button"
+                disabled={busy || !canCallServer}
+                onClick={() => void deletePendingRequest({ clearAll: true })}
+                className="text-[10.5px] font-semibold text-violet-700 hover:text-rose-600 disabled:opacity-50 shrink-0 cursor-pointer"
+                title="Xóa toàn bộ yêu cầu đang chờ"
+              >
+                Xóa tất cả
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            disabled={busy || !canSendMessage}
-            onClick={() => void runPendingWebRequest(state.pendingRequests[0])}
-            className="w-full py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles size={13} />
-            Thực hiện yêu cầu mới nhất ngay
-          </button>
+
+          <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
+            {state.pendingRequests.map((req) => {
+              const { title, subtitle } = describeRequest(req);
+              const timeText = formatRequestTime(req.createdAt);
+              return (
+                <div
+                  key={req.id}
+                  className="rounded-lg bg-white border border-violet-200/80 p-2 flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-semibold">
+                        {MODE_LABELS[req.mode] || req.mode}
+                      </span>
+                      {timeText && <span className="text-slate-400">{timeText}</span>}
+                    </div>
+                    <div className="text-[11.5px] font-semibold text-slate-800 truncate" title={title}>
+                      {title}
+                    </div>
+                    {subtitle && (
+                      <div className="text-[10.5px] text-slate-500 truncate" title={subtitle}>
+                        {subtitle}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={busy || !canSendMessage}
+                      onClick={() => void runPendingWebRequest(req)}
+                      className="px-2 py-1 rounded-md bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      title={canSendMessage ? "Chạy yêu cầu này ngay" : "Cần mở Side Pane cạnh khung chat để chạy"}
+                    >
+                      <Sparkles size={11} />
+                      Chạy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !canCallServer}
+                      onClick={() => void deletePendingRequest({ requestId: req.id })}
+                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                      title="Xóa yêu cầu này"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -46,6 +46,15 @@
         "chủ đề bản thân",
         "các bộ phận trên cơ thể"
       ]
+    },
+    {
+      "themeGroup": "tết và mùa xuân",
+      "ownerPatterns": ["tết", "mùa xuân", "lễ hội", "xuân", "bánh chưng", "hoa đào"],
+      "leakPhrases": [
+        "hội xuân",
+        "tết trồng cây",
+        "phong bao lì xì"
+      ]
     }
   ],
   "objectMismatchPairs": [
@@ -73,6 +82,16 @@
       "topicTerms": ["ổ gà", "thiết kế ổ gà"],
       "conflictingTerms": ["cấu tạo các loại quả", "một số loại quả"],
       "reason": "Đề tài thiết kế ổ gà nhưng nội dung còn sót chi tiết về các loại quả."
+    },
+    {
+      "topicTerms": ["toán", "số 8", "đếm đến", "thêm bớt", "tách gộp", "gộp/tách", "đo độ dài"],
+      "conflictingTerms": ["về chữ cái đó"],
+      "reason": "Giáo án Toán nhưng nội dung còn sót cụm từ 'về chữ cái đó' từ bài Làm quen chữ cái."
+    },
+    {
+      "topicTerms": ["sống trong rừng", "động vật hoang dã"],
+      "conflictingTerms": ["con vật nuôi trong rừng", "chế biến thành những món ăn gì"],
+      "reason": "Đề tài động vật sống trong rừng nhưng nội dung còn sót chi tiết của vật nuôi trong gia đình."
     }
   ]
 }

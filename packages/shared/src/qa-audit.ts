@@ -62,6 +62,93 @@ function scanThemeAndObjectIssues(
   return flags;
 }
 
+const PLACEHOLDER_PATTERNS: Array<{ regex: RegExp; reason: string }> = [
+  { regex: /\*{4,}/, reason: "Phát hiện ký tự chờ '****' chưa xóa sạch." },
+  { regex: /TiÕn\s*hµnh|Môc\s*®Ých|ChuÈn\s*bÞ/i, reason: "Phát hiện lỗi mã hóa font TCVN3." },
+  { regex: /=\s+cm\b/i, reason: "Phát hiện số đo để trống ('= cm')." },
+];
+
+const EMPTY_STEAM_ELEMENT_REGEX =
+  /^\s*[-•+*]?\s*(?:[STEAM]\s*[-:]\s*)?(?:Khoa học|Công nghệ|Kỹ thuật|Kĩ thuật|Nghệ thuật|Toán)\s*(?:\([STEAM]\))?\s*:\s*$/im;
+
+const HARDCODED_EXTERNAL_REF_REGEX =
+  /\b(?:trường\s+(?:mầm\s+non|mn|nm)\s+(?:tiên\s+sơn|thành\s+lợi)|lớp\s+5b[34]|cô\s+bắc\s*\(\s*ht\s*\))/i;
+
+const TEACHER_ACTION_IN_CHILD_REGEX =
+  /(?:^|\n)\s*[-•+*]?\s*Cô\s+(?:mở|cho\s+trẻ|hướng\s+dẫn|giới\s+thiệu|phát|nhận\s+xét|tuyên\s+dương)(?!\p{L})/iu;
+
+function scanQualityArtifacts(
+  blocks: Array<{ section: string; text: string }>,
+): QaFlag[] {
+  const flags: QaFlag[] = [];
+
+  for (const block of blocks) {
+    for (const rule of PLACEHOLDER_PATTERNS) {
+      const match = block.text.match(rule.regex);
+      if (match) {
+        flags.push({
+          code: "PLACEHOLDER_OR_ENCODING_ERROR",
+          severity: "error",
+          section: block.section,
+          message: rule.reason,
+          matchedText: match[0],
+        });
+        break;
+      }
+    }
+
+    const emptySteamMatch = block.text.match(EMPTY_STEAM_ELEMENT_REGEX);
+    if (emptySteamMatch) {
+      flags.push({
+        code: "EMPTY_STEAM_ELEMENT",
+        severity: "warning",
+        section: block.section,
+        message: "Thành tố STEAM bị bỏ trống nội dung sau dấu hai chấm.",
+        matchedText: emptySteamMatch[0].trim(),
+      });
+    }
+
+    const externalMatch = block.text.match(HARDCODED_EXTERNAL_REF_REGEX);
+    if (externalMatch) {
+      flags.push({
+        code: "HARDCODED_EXTERNAL_REF",
+        severity: "warning",
+        section: block.section,
+        message: `Phát hiện tên trường/lớp/cô viết cứng từ tài liệu ngoài ("${externalMatch[0]}").`,
+        matchedText: externalMatch[0],
+      });
+    }
+  }
+
+  return flags;
+}
+
+function extractTargetLettersFromTopic(topic: string): string[] {
+  const match = topic.match(
+    /(?:chữ\s*cái|lqcc)\s*:?\s*([\p{L}](?:\s*[,;\-–/]\s*[\p{L}]){1,3})(?!\p{L})/iu,
+  );
+  if (!match) return [];
+  const raw = match[1]
+    .split(/[,;\-–/]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length === 1);
+  return Array.from(new Set(raw));
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isLetterTaughtIndividually(letter: string, stepsText: string): boolean {
+  const esc = escapeRegex(letter);
+  // Matches explicit teaching mentions of a single letter (not prefixes like "cái" and not grouped lists like "i, t, c").
+  const pattern = new RegExp(
+    `(?:chữ(?:\\s+cái)?|âm|kiểu\\s+chữ)\\s*["“'']?\\s*${esc}(?!\\p{L})["”'']?(?!\\s*[,;\\-–/]\\s*\\p{L})|["“']${esc}["”']`,
+    "iu",
+  );
+  return pattern.test(stepsText);
+}
+
 function collectLessonTextBlocks(lesson: LessonPlan): Array<{ section: string; text: string }> {
   const blocks: Array<{ section: string; text: string }> = [];
 
@@ -73,6 +160,9 @@ function collectLessonTextBlocks(lesson: LessonPlan): Array<{ section: string; t
   }
   if (lesson.objectives.attitude.length > 0) {
     blocks.push({ section: "Mục tiêu - Thái độ", text: lesson.objectives.attitude.join("\n") });
+  }
+  if (lesson.objectives.steamTags && lesson.objectives.steamTags.length > 0) {
+    blocks.push({ section: "Mục tiêu - STEAM", text: lesson.objectives.steamTags.join("\n") });
   }
   if (lesson.preparation.teacher.length > 0 || lesson.preparation.children.length > 0 || lesson.preparation.space) {
     blocks.push({
@@ -195,6 +285,16 @@ export function auditLessonPlan(lesson: LessonPlan): QaFlag[] {
       } else if (step.childActivity.trim().length < 15) {
         sparseChildRows += 1;
       }
+      const teacherInChild = step.childActivity.match(TEACHER_ACTION_IN_CHILD_REGEX);
+      if (teacherInChild) {
+        flags.push({
+          code: "TEACHER_ACTION_IN_CHILD_COLUMN",
+          severity: "warning",
+          section: `Tiến trình — ${label}`,
+          message: `Cột "Hoạt động của trẻ" có chứa thao tác của cô ("${teacherInChild[0].trim()}").`,
+          matchedText: teacherInChild[0].trim(),
+        });
+      }
     });
 
     if (sparseChildRows === lesson.steps.length && lesson.steps.length > 0) {
@@ -227,6 +327,27 @@ export function auditLessonPlan(lesson: LessonPlan): QaFlag[] {
     topicContext: `${lesson.topic} ${lesson.branchName}`,
   }));
   flags.push(...scanThemeAndObjectIssues(contextText, blocks));
+  flags.push(...scanQualityArtifacts(blocks));
+
+  if (lesson.lessonFormat === "traditional_letters" || /\b(?:chữ\s*cái|lqcc)\b/i.test(lesson.topic)) {
+    const targetLetters = extractTargetLettersFromTopic(lesson.topic);
+    if (targetLetters.length > 0 && lesson.steps.length > 0) {
+      const stepsText = lesson.steps
+        .map((s) => `${s.stageTitle}\n${s.teacherActivity}`)
+        .join("\n");
+      for (const letter of targetLetters) {
+        if (!isLetterTaughtIndividually(letter, stepsText)) {
+          flags.push({
+            code: "MISSING_TARGET_LETTER",
+            severity: "warning",
+            section: "Tiến trình hoạt động",
+            message: `Đề tài có chữ cái "${letter}" nhưng chưa thấy phần giới thiệu/phân tích riêng chữ "${letter}" trong tiến trình.`,
+            matchedText: letter,
+          });
+        }
+      }
+    }
+  }
 
   return flags;
 }
@@ -248,7 +369,23 @@ export function auditWeekPlan(week: WeekPlan): QaFlag[] {
     { section: "Thể dục sáng", text: week.morningExercise },
   ];
 
+  const outdoorCodes = new Set<string>();
+  const seenOutdoorCodes = new Set<string>();
   for (const nd of week.outdoorContents) {
+    const normCode = normalize(nd.code);
+    if (normCode) {
+      if (seenOutdoorCodes.has(normCode)) {
+        flags.push({
+          code: "DUPLICATE_OUTDOOR_CODE",
+          severity: "warning",
+          section: `Chơi ngoài trời (${nd.code})`,
+          message: `Mã hoạt động ngoài trời "${nd.code}" bị trùng lặp trong cùng một tuần.`,
+          matchedText: nd.code,
+        });
+      }
+      seenOutdoorCodes.add(normCode);
+      outdoorCodes.add(normCode);
+    }
     blocks.push({
       section: `Chơi ngoài trời (${nd.code})`,
       text: [nd.title, nd.activeGame, nd.freePlay, nd.goal, nd.preparation, nd.steps].join("\n"),
@@ -273,6 +410,20 @@ export function auditWeekPlan(week: WeekPlan): QaFlag[] {
         message: `${label} chưa có đề tài Hoạt động học.`,
       });
     }
+    if (
+      !day.isHoliday &&
+      outdoorCodes.size > 0 &&
+      day.outdoorRefCode?.trim() &&
+      !outdoorCodes.has(normalize(day.outdoorRefCode))
+    ) {
+      flags.push({
+        code: "MISSING_OUTDOOR_REF_CODE",
+        severity: "warning",
+        section: `Kế hoạch ${label}`,
+        message: `${label} tham chiếu mã ngoài trời "${day.outdoorRefCode}" nhưng không tồn tại trong danh sách đầu tuần.`,
+        matchedText: day.outdoorRefCode,
+      });
+    }
     blocks.push({
       section: `Kế hoạch ${label}`,
       text: [
@@ -288,6 +439,7 @@ export function auditWeekPlan(week: WeekPlan): QaFlag[] {
   }
 
   flags.push(...scanThemeAndObjectIssues(`${week.themeName} ${week.branchName}`, blocks));
+  flags.push(...scanQualityArtifacts(blocks));
   return flags;
 }
 
@@ -360,5 +512,6 @@ export function auditThemePlan(theme: ThemePlan): QaFlag[] {
 
   const contextText = `${theme.themeName} ${theme.branches.map((b) => b.branchName).join(" ")}`;
   flags.push(...scanThemeAndObjectIssues(contextText, blocks));
+  flags.push(...scanQualityArtifacts(blocks));
   return flags;
 }

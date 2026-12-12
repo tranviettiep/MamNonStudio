@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$pluginDataDir = Join-Path $HOME ".gemini\config\plugin-data\mamnon-studio"
+$pluginDataDir = Join-Path $HOME ".gemini\antigravity\plugin_data\mamnon-studio"
 New-Item -ItemType Directory -Force -Path $pluginDataDir | Out-Null
 
 if (-not $TeacherPassword -and -not $ServiceRoleKey) {
@@ -41,7 +41,7 @@ if ($TeacherUserId) {
 }
 
 $envPath = Join-Path $pluginDataDir ".env"
-Set-Content -Path $envPath -Value ($envLines -join "`r`n") -Encoding UTF8
+[System.IO.File]::WriteAllText($envPath, ($envLines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding $false))
 Write-Host "Da luu cau hinh ket noi an toan tai: $envPath" -ForegroundColor Green
 
 npm.cmd run install-plugin

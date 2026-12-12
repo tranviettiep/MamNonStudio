@@ -73,13 +73,34 @@ export const REGISTERED_TOOLS: Tool[] = [
     },
     _meta: APP_ONLY_META,
   },
+  {
+    name: "app_delete_request",
+    title: "Xóa yêu cầu đang chờ trên Supabase",
+    description: "Xóa 1 hoặc toàn bộ yêu cầu trạng thái pending của cô giáo khỏi bảng ai_requests.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        requestId: { type: "string" },
+        clearAll: { type: "boolean" },
+      },
+    },
+    _meta: APP_ONLY_META,
+  },
   // Model tools (Gemini Pro Agent)
   {
     name: "get_latest_request",
     title: "Đọc yêu cầu mới nhất từ Web App / Side Pane",
     description:
-      "Trả về thông tin lớp học và yêu cầu soạn/nâng cấp mới nhất đang chờ trong bảng ai_requests trên Supabase.",
-    inputSchema: { type: "object", properties: {} },
+      "Trả về thông tin lớp học và yêu cầu soạn/nâng cấp đang chờ trong bảng ai_requests trên Supabase (có thể truyền requestId để lấy đúng yêu cầu đã chọn).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        requestId: {
+          type: "string",
+          description: "Mã ai_requests cụ thể cần đọc (tùy chọn; bỏ trống để lấy yêu cầu pending mới nhất).",
+        },
+      },
+    },
   },
   {
     name: "get_tree_overview",
@@ -267,8 +288,20 @@ export function createMamNonMcpServer(options: {
         };
       }
 
+      case "app_delete_request": {
+        const requestId = typeof args.requestId === "string" ? args.requestId : undefined;
+        const clearAll = Boolean(args.clearAll);
+        const deleted = await store.deletePendingRequest({ requestId, clearAll });
+        const tree = await store.getCompactTree();
+        return {
+          content: [{ type: "text", text: `Đã xóa ${deleted} yêu cầu đang chờ.` }],
+          structuredContent: { ...tree, notice: `Đã xóa ${deleted} yêu cầu đang chờ.` },
+        };
+      }
+
       case "get_latest_request": {
-        const data = await store.getLatestRequest();
+        const requestId = typeof args.requestId === "string" ? args.requestId : undefined;
+        const data = await store.getLatestRequest(requestId);
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };

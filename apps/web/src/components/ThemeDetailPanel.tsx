@@ -21,6 +21,7 @@ import {
 import { downloadBlob } from "../lib/download";
 import { getThemeStyle } from "../lib/themeStyles";
 import { ThemeIcon } from "./ThemeIcon";
+import { AutoResizeTextarea } from "./AutoResizeTextarea";
 
 interface ThemeDetailPanelProps {
   theme: ThemePlan;
@@ -308,12 +309,12 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
                       placeholder="Mã MT/CS"
                       className="md:col-span-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200"
                     />
-                    <input
-                      type="text"
+                    <AutoResizeTextarea
+                      rows={1}
                       value={row.objective}
                       onChange={(e) => updateGoal(idx, { objective: e.target.value })}
                       placeholder="Mục tiêu cần đạt..."
-                      className="md:col-span-7 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200"
+                      className="md:col-span-7 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 outline-none focus:border-orange-400"
                     />
                   </div>
                 ))}
@@ -341,8 +342,8 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
               ).map(([field, label]) => (
                 <div key={field}>
                   <label className="block font-semibold text-slate-600 mb-1.5">{label}</label>
-                  <textarea
-                    rows={4}
+                  <AutoResizeTextarea
+                    rows={3}
                     value={(draft.preparation[field] ?? []).join("\n")}
                     onChange={(e) => {
                       const lines = e.target.value.split("\n");
@@ -353,7 +354,7 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
                       setDirty(true);
                     }}
                     placeholder="Mỗi ý 1 dòng..."
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:border-orange-400 outline-none resize-y"
+                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:border-orange-400 outline-none"
                   />
                 </div>
               ))}
