@@ -419,10 +419,10 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
       {/* Header Panel phải */}
       <div className={`${embedded ? "px-3 py-2.5" : "p-3.5"} border-b border-slate-100 space-y-2`}>
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <Sparkles size={15} className="text-orange-500" />
-              Năm học {schoolYear?.name || "35 tuần"}
+          <div className="min-w-0">
+            <h2 className="text-[13px] font-bold text-slate-800 flex items-center gap-1.5 truncate">
+              <Sparkles size={14} className="text-orange-500 shrink-0" />
+              <span className="truncate">Năm học {schoolYear?.name || "35 tuần"}</span>
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Đã xếp{" "}
@@ -432,21 +432,20 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
                 }`}
               >
                 {scheduledWeekTotal}/{totalTargetWeeks} tuần
-              </span>{" "}
-              (Tháng 9 → hết Tháng 5)
+              </span>
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => onOpenCreateTheme(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[11.5px] font-semibold shadow-xs transition whitespace-nowrap shrink-0 cursor-pointer"
               title="Thêm chủ đề mới vào lịch năm học"
             >
-              <Plus size={14} />
-              Chủ đề
+              <Plus size={13} className="shrink-0" />
+              <span>Chủ đề</span>
             </button>
-            {onCloseDrawer && (
+            {onCloseDrawer && !embedded && (
               <button
                 type="button"
                 onClick={onCloseDrawer}

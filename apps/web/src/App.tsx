@@ -5,10 +5,8 @@ import {
   Download,
   Gamepad2,
   Loader2,
-  LogOut,
   Menu,
   RefreshCw,
-  Settings,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -366,26 +364,10 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => void refreshWorkspace()}
             title="Đồng bộ dữ liệu mới nhất"
-            className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 text-xs font-semibold cursor-pointer"
           >
-            <RefreshCw size={16} className={loading ? "animate-spin text-orange-500" : ""} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-            title="Cài đặt lớp & năm học 35 tuần"
-          >
-            <Settings size={14} />
-            <span className="hidden sm:inline">Năm học</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void supabase.auth.signOut()}
-            title="Đăng xuất"
-            className="p-2 rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-          >
-            <LogOut size={16} />
+            <RefreshCw size={15} className={loading ? "animate-spin text-orange-500" : ""} />
+            <span className="hidden sm:inline">Đồng bộ</span>
           </button>
         </div>
       </header>
@@ -433,6 +415,10 @@ export const App: React.FC = () => {
                   : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
               );
             }}
+            teacherName={profile.teacherName}
+            userEmail={session.user.email}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onSignOut={() => void supabase.auth.signOut()}
           />
         </div>
 
@@ -478,6 +464,10 @@ export const App: React.FC = () => {
                       : `Đã chuyển "${t.themeName}" vào mục chưa xếp lịch.`,
                   );
                 }}
+                teacherName={profile.teacherName}
+                userEmail={session.user.email}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onSignOut={() => void supabase.auth.signOut()}
               />
             </div>
           </div>
