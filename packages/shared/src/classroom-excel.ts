@@ -659,16 +659,17 @@ export async function buildHealthCheckXlsxBlob(params: {
 }
 
 /**
- * Xuất Excel Danh sách lớp (.xlsx) với đủ 6 cột chuẩn:
- * STT | Họ và tên bé | Ngày sinh | Giới tính | Tên ở nhà | Lưu ý
+ * Xuất Excel Danh sách lớp (.xlsx) chuẩn A4 ngang với đầy đủ 11 cột:
+ * STT | Họ và tên bé | Ngày sinh | Giới tính | Tên ở nhà | Họ tên bố | SĐT bố | Họ tên mẹ | SĐT mẹ | Địa chỉ nhà | Lưu ý
  */
 export async function buildRosterXlsxBuffer(params: {
   students: Student[];
   profile: ClassProfile;
   schoolYearName: string;
+  filterLabel?: string;
 }): Promise<Uint8Array> {
   const ExcelJS = await loadExcelJs();
-  const { students, profile, schoolYearName } = params;
+  const { students, profile, schoolYearName, filterLabel } = params;
   const activeStudents = students.filter((s) => s.isActive);
   const maleCount = activeStudents.filter((s) => s.gender === "nam").length;
   const femaleCount = activeStudents.filter((s) => s.gender === "nu").length;
@@ -679,7 +680,7 @@ export async function buildRosterXlsxBuffer(params: {
 
   const ws = wb.addWorksheet(sanitizeSheetName(`DS_${profile.className || "Lop"}`), {
     pageSetup: {
-      orientation: "portrait",
+      orientation: "landscape",
       paperSize: 9, // A4
       fitToPage: true,
       fitToWidth: 1,
@@ -687,26 +688,33 @@ export async function buildRosterXlsxBuffer(params: {
     },
   });
 
-  ws.getColumn(1).width = 6; // STT
-  ws.getColumn(2).width = 26; // Họ và tên bé
-  ws.getColumn(3).width = 14; // Ngày sinh
-  ws.getColumn(4).width = 11; // Giới tính
-  ws.getColumn(5).width = 16; // Tên ở nhà
-  ws.getColumn(6).width = 28; // Lưu ý
+  ws.getColumn(1).width = 5; // STT
+  ws.getColumn(2).width = 24; // Họ và tên bé
+  ws.getColumn(3).width = 13; // Ngày sinh
+  ws.getColumn(4).width = 10; // Giới tính
+  ws.getColumn(5).width = 14; // Tên ở nhà
+  ws.getColumn(6).width = 22; // Họ tên bố
+  ws.getColumn(7).width = 14; // SĐT bố
+  ws.getColumn(8).width = 22; // Họ tên mẹ
+  ws.getColumn(9).width = 14; // SĐT mẹ
+  ws.getColumn(10).width = 28; // Địa chỉ nhà
+  ws.getColumn(11).width = 22; // Lưu ý
 
   // Title block
-  ws.mergeCells("A1:F1");
+  ws.mergeCells("A1:K1");
   ws.getCell("A1").value = (profile.schoolName || "TRƯỜNG MẦM NON").toUpperCase();
   ws.getCell("A1").font = { name: "Times New Roman", size: 11, bold: true };
   ws.getCell("A1").alignment = { horizontal: "left", vertical: "middle" };
 
-  ws.mergeCells("A2:F2");
-  ws.getCell("A2").value = `DANH SÁCH TRẺ ${profile.className.toUpperCase()}`;
+  ws.mergeCells("A2:K2");
+  ws.getCell("A2").value = filterLabel
+    ? `DANH SÁCH TRẺ ${profile.className.toUpperCase()} — ${filterLabel.toUpperCase()}`
+    : `DANH SÁCH TRẺ ${profile.className.toUpperCase()}`;
   ws.getCell("A2").font = { name: "Times New Roman", size: 14, bold: true };
   ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(2).height = 24;
 
-  ws.mergeCells("A3:F3");
+  ws.mergeCells("A3:K3");
   ws.getCell("A3").value = `Năm học: ${schoolYearName}  •  Tổng sĩ số: ${activeStudents.length} trẻ (Nam: ${maleCount} | Nữ: ${femaleCount})`;
   ws.getCell("A3").font = { name: "Times New Roman", size: 11, italic: true };
   ws.getCell("A3").alignment = { horizontal: "center", vertical: "middle" };
@@ -720,7 +728,19 @@ export async function buildRosterXlsxBuffer(params: {
   };
 
   // Header row (row 5)
-  const headers = ["STT", "Họ và tên bé", "Ngày sinh", "Giới tính", "Tên ở nhà", "Lưu ý"];
+  const headers = [
+    "STT",
+    "Họ và tên bé",
+    "Ngày sinh",
+    "Giới tính",
+    "Tên ở nhà",
+    "Họ tên bố",
+    "SĐT bố",
+    "Họ tên mẹ",
+    "SĐT mẹ",
+    "Địa chỉ nhà",
+    "Lưu ý",
+  ];
   const headerRow = ws.getRow(5);
   headerRow.height = 24;
   headers.forEach((h, i) => {
@@ -743,6 +763,11 @@ export async function buildRosterXlsxBuffer(params: {
       st.birthDate ? formatShortVnDate(st.birthDate) : "",
       genderLabel,
       st.nickname || "",
+      st.fatherName || "",
+      st.fatherPhone || "",
+      st.motherName || "",
+      st.motherPhone || "",
+      st.address || "",
       st.notes || "",
     ];
     values.forEach((val, i) => {
@@ -750,9 +775,9 @@ export async function buildRosterXlsxBuffer(params: {
       cell.value = val;
       cell.font = { name: "Times New Roman", size: 11 };
       cell.alignment = {
-        horizontal: i === 0 || i === 2 || i === 3 ? "center" : "left",
+        horizontal: i === 0 || i === 2 || i === 3 || i === 6 || i === 8 ? "center" : "left",
         vertical: "middle",
-        wrapText: i === 5,
+        wrapText: i === 9 || i === 10,
       };
       cell.border = thinBorder;
     });
@@ -760,15 +785,15 @@ export async function buildRosterXlsxBuffer(params: {
 
   // Signature block
   const sigRowIdx = 6 + activeStudents.length + 2;
-  ws.mergeCells(`D${sigRowIdx}:F${sigRowIdx}`);
-  ws.getCell(`D${sigRowIdx}`).value = "Giáo viên chủ nhiệm";
-  ws.getCell(`D${sigRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
-  ws.getCell(`D${sigRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
+  ws.mergeCells(`I${sigRowIdx}:K${sigRowIdx}`);
+  ws.getCell(`I${sigRowIdx}`).value = "Giáo viên chủ nhiệm";
+  ws.getCell(`I${sigRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`I${sigRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
-  ws.mergeCells(`D${sigRowIdx + 3}:F${sigRowIdx + 3}`);
-  ws.getCell(`D${sigRowIdx + 3}`).value = profile.teacherName || "";
-  ws.getCell(`D${sigRowIdx + 3}`).font = { name: "Times New Roman", size: 11, bold: true };
-  ws.getCell(`D${sigRowIdx + 3}`).alignment = { horizontal: "center", vertical: "middle" };
+  ws.mergeCells(`I${sigRowIdx + 3}:K${sigRowIdx + 3}`);
+  ws.getCell(`I${sigRowIdx + 3}`).value = profile.teacherName || "";
+  ws.getCell(`I${sigRowIdx + 3}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`I${sigRowIdx + 3}`).alignment = { horizontal: "center", vertical: "middle" };
 
   const buf = await wb.xlsx.writeBuffer();
   return new Uint8Array(buf);
@@ -778,6 +803,7 @@ export async function buildRosterXlsxBlob(params: {
   students: Student[];
   profile: ClassProfile;
   schoolYearName: string;
+  filterLabel?: string;
 }): Promise<Blob> {
   const bytes = await buildRosterXlsxBuffer(params);
   return new Blob([bytes.buffer as ArrayBuffer], {

@@ -278,7 +278,7 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
     }
   });
 
-  it("xuất file Excel Danh sách lớp (.xlsx) đủ 6 cột chuẩn", async () => {
+  it("xuất file Excel Danh sách lớp (.xlsx) đủ 11 cột chuẩn gồm thông tin bố/mẹ & địa chỉ", async () => {
     const students: Student[] = [
       {
         id: "s1",
@@ -288,6 +288,11 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         gender: "nu",
         parentName: "",
         parentPhone: "",
+        fatherName: "Nguyễn Văn Hùng",
+        fatherPhone: "0912345678",
+        motherName: "Trần Thị Lan",
+        motherPhone: "0987654321",
+        address: "Thôn 3, Thành Lợi",
         notes: "Dị ứng tôm",
         sortOrder: 1,
         isActive: true,
@@ -300,6 +305,11 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         gender: "nam",
         parentName: "",
         parentPhone: "",
+        fatherName: "Bùi Minh Tuấn",
+        fatherPhone: "0901234567",
+        motherName: "Lê Thu Hà",
+        motherPhone: "0907654321",
+        address: "Xóm 5, Thành Lợi",
         notes: "",
         sortOrder: 2,
         isActive: true,
@@ -315,6 +325,7 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         teacherName: "Phạm Thị Mơ",
       },
       schoolYearName: "2026 - 2027",
+      filterLabel: "Sinh nhật Tháng 3",
     });
 
     // Valid XLSX ZIP magic header ('PK')

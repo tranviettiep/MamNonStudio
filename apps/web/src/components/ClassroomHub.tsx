@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  Cake,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   FileText,
   Loader2,
   Pencil,
+  Phone,
   Plus,
   Save,
   Trash2,
@@ -395,7 +397,13 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   const [newBirthDate, setNewBirthDate] = useState("");
   const [newGender, setNewGender] = useState<StudentGender>("khac");
   const [newNickname, setNewNickname] = useState("");
+  const [newFatherName, setNewFatherName] = useState("");
+  const [newFatherPhone, setNewFatherPhone] = useState("");
+  const [newMotherName, setNewMotherName] = useState("");
+  const [newMotherPhone, setNewMotherPhone] = useState("");
+  const [newAddress, setNewAddress] = useState("");
   const [newNotes, setNewNotes] = useState("");
+  const [birthMonthFilter, setBirthMonthFilter] = useState<number | null>(null);
   const [exportingRosterExcel, setExportingRosterExcel] = useState(false);
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{
@@ -403,9 +411,56 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
     birthDate: string;
     gender: StudentGender;
     nickname: string;
+    fatherName: string;
+    fatherPhone: string;
+    motherName: string;
+    motherPhone: string;
+    address: string;
     notes: string;
-  }>({ fullName: "", birthDate: "", gender: "khac", nickname: "", notes: "" });
+  }>({
+    fullName: "",
+    birthDate: "",
+    gender: "khac",
+    nickname: "",
+    fatherName: "",
+    fatherPhone: "",
+    motherName: "",
+    motherPhone: "",
+    address: "",
+    notes: "",
+  });
   const [savingStudentEdit, setSavingStudentEdit] = useState(false);
+
+  const currentCalendarMonth = new Date().getMonth() + 1;
+
+  const getBirthMonthAndDay = (birthDate?: string): { month: number; day: number } | null => {
+    if (!birthDate) return null;
+    const match = birthDate.match(/^\d{4}-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    return { month: Number(match[1]), day: Number(match[2]) };
+  };
+
+  const birthdayCountsByMonth = useMemo(() => {
+    const counts = new Array<number>(13).fill(0);
+    for (const st of activeStudents) {
+      const md = getBirthMonthAndDay(st.birthDate);
+      if (md && md.month >= 1 && md.month <= 12) {
+        counts[md.month] += 1;
+      }
+    }
+    return counts;
+  }, [activeStudents]);
+
+  const filteredRosterStudents = useMemo(() => {
+    if (birthMonthFilter === null) return activeStudents;
+    return activeStudents
+      .filter((st) => getBirthMonthAndDay(st.birthDate)?.month === birthMonthFilter)
+      .sort((a, b) => {
+        const da = getBirthMonthAndDay(a.birthDate)?.day ?? 99;
+        const db = getBirthMonthAndDay(b.birthDate)?.day ?? 99;
+        return da - db;
+      });
+  }, [activeStudents, birthMonthFilter]);
 
   const startEditStudent = (st: Student) => {
     setEditingStudentId(st.id);
@@ -414,6 +469,11 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
       birthDate: st.birthDate || "",
       gender: st.gender || "khac",
       nickname: st.nickname || "",
+      fatherName: st.fatherName || "",
+      fatherPhone: st.fatherPhone || "",
+      motherName: st.motherName || "",
+      motherPhone: st.motherPhone || "",
+      address: st.address || "",
       notes: st.notes || "",
     });
   };
@@ -428,6 +488,11 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
         birthDate: editDraft.birthDate || "",
         gender: editDraft.gender,
         nickname: editDraft.nickname.trim(),
+        fatherName: editDraft.fatherName.trim(),
+        fatherPhone: editDraft.fatherPhone.trim(),
+        motherName: editDraft.motherName.trim(),
+        motherPhone: editDraft.motherPhone.trim(),
+        address: editDraft.address.trim(),
         notes: editDraft.notes.trim(),
         parentName: st.parentName,
         parentPhone: st.parentPhone,
@@ -442,14 +507,18 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   const handleExportRosterXlsx = async () => {
     setExportingRosterExcel(true);
     try {
+      const filterLabel =
+        birthMonthFilter !== null ? `Sinh nhật Tháng ${birthMonthFilter}` : undefined;
       const blob = await buildRosterXlsxBlob({
-        students: activeStudents,
+        students: filteredRosterStudents,
         profile,
         schoolYearName: schoolYear?.name || profile.schoolYear || "2026 - 2027",
+        filterLabel,
       });
+      const monthSuffix = birthMonthFilter !== null ? `_SinhNhat_T${birthMonthFilter}` : "";
       downloadBlob(
         blob,
-        `DanhSachLop_${sanitizeVietnameseFileName(profile.className || "Lop")}.xlsx`,
+        `DanhSachLop_${sanitizeVietnameseFileName(profile.className || "Lop")}${monthSuffix}.xlsx`,
       );
     } finally {
       setExportingRosterExcel(false);
@@ -1089,7 +1158,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={exportingRosterExcel || activeStudents.length === 0}
+                  disabled={exportingRosterExcel || filteredRosterStudents.length === 0}
                   onClick={() => void handleExportRosterXlsx()}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold shadow-xs cursor-pointer"
                 >
@@ -1098,7 +1167,9 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                   ) : (
                     <FileSpreadsheet size={13} />
                   )}
-                  Xuất Excel (.xlsx)
+                  {birthMonthFilter !== null
+                    ? `Xuất Excel T${birthMonthFilter} (.xlsx)`
+                    : "Xuất Excel (.xlsx)"}
                 </button>
                 <button
                   type="button"
@@ -1136,109 +1207,256 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Họ và tên bé..."
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
-                />
-                <input
-                  type="date"
-                  value={newBirthDate}
-                  onChange={(e) => setNewBirthDate(e.target.value)}
-                  title="Ngày sinh"
-                  className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 outline-none"
-                />
-                <select
-                  value={newGender}
-                  onChange={(e) => setNewGender(e.target.value as StudentGender)}
-                  className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 bg-white outline-none"
-                >
-                  <option value="khac">Giới tính...</option>
-                  <option value="nam">Nam</option>
-                  <option value="nu">Nữ</option>
-                </select>
-                <input
-                  type="text"
-                  value={newNickname}
-                  onChange={(e) => setNewNickname(e.target.value)}
-                  placeholder="Tên ở nhà"
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none"
-                />
-                <input
-                  type="text"
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  placeholder="Lưu ý..."
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={!newName.trim()}
-                  onClick={async () => {
-                    await onSaveStudent({
-                      fullName: newName.trim(),
-                      birthDate: newBirthDate || "",
-                      gender: newGender,
-                      nickname: newNickname.trim(),
-                      notes: newNotes.trim(),
-                      sortOrder: activeStudents.length + 1,
-                    });
-                    setNewName("");
-                    setNewBirthDate("");
-                    setNewGender("khac");
-                    setNewNickname("");
-                    setNewNotes("");
-                  }}
-                  className="sm:col-span-1 px-3 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-semibold cursor-pointer"
-                >
-                  + Thêm
-                </button>
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Họ và tên bé..."
+                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <input
+                    type="date"
+                    value={newBirthDate}
+                    onChange={(e) => setNewBirthDate(e.target.value)}
+                    title="Ngày sinh"
+                    className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                  <select
+                    value={newGender}
+                    onChange={(e) => setNewGender(e.target.value as StudentGender)}
+                    className="sm:col-span-2 px-2.5 py-2 rounded-xl border border-slate-200 bg-white outline-none"
+                  >
+                    <option value="khac">Giới tính...</option>
+                    <option value="nam">Nam</option>
+                    <option value="nu">Nữ</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={newNickname}
+                    onChange={(e) => setNewNickname(e.target.value)}
+                    placeholder="Tên ở nhà"
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newNotes}
+                    onChange={(e) => setNewNotes(e.target.value)}
+                    placeholder="Lưu ý (dị ứng, sức khỏe...)"
+                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                  <input
+                    type="text"
+                    value={newFatherName}
+                    onChange={(e) => setNewFatherName(e.target.value)}
+                    placeholder="Họ tên bố..."
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <input
+                    type="tel"
+                    value={newFatherPhone}
+                    onChange={(e) => setNewFatherPhone(e.target.value)}
+                    placeholder="SĐT bố..."
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <input
+                    type="text"
+                    value={newMotherName}
+                    onChange={(e) => setNewMotherName(e.target.value)}
+                    placeholder="Họ tên mẹ..."
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <input
+                    type="tel"
+                    value={newMotherPhone}
+                    onChange={(e) => setNewMotherPhone(e.target.value)}
+                    placeholder="SĐT mẹ..."
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <input
+                    type="text"
+                    value={newAddress}
+                    onChange={(e) => setNewAddress(e.target.value)}
+                    placeholder="Địa chỉ nhà..."
+                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 outline-none focus:border-orange-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={!newName.trim()}
+                    onClick={async () => {
+                      await onSaveStudent({
+                        fullName: newName.trim(),
+                        birthDate: newBirthDate || "",
+                        gender: newGender,
+                        nickname: newNickname.trim(),
+                        fatherName: newFatherName.trim(),
+                        fatherPhone: newFatherPhone.trim(),
+                        motherName: newMotherName.trim(),
+                        motherPhone: newMotherPhone.trim(),
+                        address: newAddress.trim(),
+                        notes: newNotes.trim(),
+                        sortOrder: activeStudents.length + 1,
+                      });
+                      setNewName("");
+                      setNewBirthDate("");
+                      setNewGender("khac");
+                      setNewNickname("");
+                      setNewFatherName("");
+                      setNewFatherPhone("");
+                      setNewMotherName("");
+                      setNewMotherPhone("");
+                      setNewAddress("");
+                      setNewNotes("");
+                    }}
+                    className="sm:col-span-1 px-3 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                  >
+                    + Thêm
+                  </button>
+                </div>
               </div>
             )}
           </div>
+
+          {/* Bộ lọc ngày sinh theo tháng (Quản lý sinh nhật) */}
+          {activeStudents.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 px-4 py-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                  <Cake size={15} className="text-pink-500" />
+                  <span>Lọc sinh nhật theo tháng</span>
+                  {birthMonthFilter !== null && (
+                    <span className="ml-1 px-2 py-0.5 rounded-full bg-pink-50 text-pink-700 border border-pink-200 text-[11px] font-semibold">
+                      Tháng {birthMonthFilter}: {filteredRosterStudents.length} bé
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBirthMonthFilter(null)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                      birthMonthFilter === null
+                        ? "bg-slate-800 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    Tất cả ({activeStudents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBirthMonthFilter(currentCalendarMonth)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                      birthMonthFilter === currentCalendarMonth
+                        ? "bg-pink-600 text-white"
+                        : "bg-pink-50 text-pink-700 hover:bg-pink-100"
+                    }`}
+                  >
+                    Tháng này (T{currentCalendarMonth} • {birthdayCountsByMonth[currentCalendarMonth]})
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => {
+                  const count = birthdayCountsByMonth[m];
+                  const active = birthMonthFilter === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setBirthMonthFilter(active ? null : m)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                        active
+                          ? "bg-orange-500 text-white border-orange-500 shadow-xs"
+                          : count > 0
+                            ? "bg-white text-slate-700 border-slate-200 hover:border-orange-300 hover:text-orange-700"
+                            : "bg-slate-50 text-slate-400 border-slate-100 hover:border-slate-200"
+                      }`}
+                    >
+                      T{m}
+                      <span className={`ml-1 ${active ? "text-orange-100" : "text-slate-400"}`}>
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="bg-white rounded-2xl border border-slate-200/90 overflow-x-auto text-xs">
             {activeStudents.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
                 Chưa có học sinh nào. Hãy bấm <strong>Nhập từ Excel (.xlsx)</strong> hoặc dán nhanh danh sách lớp ở khung phía trên!
               </div>
+            ) : filteredRosterStudents.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 space-y-2">
+                <div>Không có bé nào có sinh nhật trong <strong>Tháng {birthMonthFilter}</strong>.</div>
+                <button
+                  type="button"
+                  onClick={() => setBirthMonthFilter(null)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                >
+                  Xem toàn bộ lớp
+                </button>
+              </div>
             ) : (
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                    <th className="px-3 py-2.5 text-center font-bold w-12">STT</th>
-                    <th className="px-3 py-2.5 text-left font-bold min-w-[190px] whitespace-nowrap">
+                    <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5 text-center font-bold w-12">
+                      STT
+                    </th>
+                    <th className="sticky left-12 z-10 bg-slate-50 px-3 py-2.5 text-left font-bold min-w-[185px] whitespace-nowrap border-r border-slate-200">
                       Họ và tên bé
                     </th>
-                    <th className="px-3 py-2.5 text-center font-bold min-w-[120px] whitespace-nowrap">
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[115px] whitespace-nowrap">
                       Ngày sinh
                     </th>
-                    <th className="px-3 py-2.5 text-center font-bold min-w-[95px] whitespace-nowrap">
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[85px] whitespace-nowrap">
                       Giới tính
                     </th>
-                    <th className="px-3 py-2.5 text-left font-bold min-w-[130px] whitespace-nowrap">
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[115px] whitespace-nowrap">
                       Tên ở nhà
                     </th>
-                    <th className="px-3 py-2.5 text-left font-bold min-w-[180px]">Lưu ý</th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[160px] whitespace-nowrap">
+                      Họ tên bố
+                    </th>
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[125px] whitespace-nowrap">
+                      SĐT bố
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[160px] whitespace-nowrap">
+                      Họ tên mẹ
+                    </th>
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[125px] whitespace-nowrap">
+                      SĐT mẹ
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[200px] whitespace-nowrap">
+                      Địa chỉ nhà
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[160px] whitespace-nowrap">
+                      Lưu ý
+                    </th>
                     <th className="px-3 py-2.5 text-center font-bold w-24 whitespace-nowrap">
                       Thao tác
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activeStudents.map((st, idx) => {
+                  {filteredRosterStudents.map((st, idx) => {
                     const isEditing = editingStudentId === st.id;
                     return (
-                      <tr key={st.id} className="hover:bg-slate-50/70">
-                        <td className="px-3 py-2 text-center">
+                      <tr key={st.id} className="group hover:bg-slate-50/70">
+                        <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3 py-2 text-center">
                           <span className="inline-flex w-6 h-6 rounded-full bg-orange-100 text-orange-700 font-bold items-center justify-center">
                             {idx + 1}
                           </span>
                         </td>
-                        <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">
+                        <td className="sticky left-12 z-10 bg-white group-hover:bg-slate-50 px-3 py-2 font-semibold text-slate-800 whitespace-nowrap border-r border-slate-100">
                           {isEditing ? (
                             <input
                               type="text"
@@ -1246,7 +1464,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                               onChange={(e) =>
                                 setEditDraft((p) => ({ ...p, fullName: e.target.value }))
                               }
-                              className="w-full min-w-[160px] px-2.5 py-1 rounded-lg border border-orange-300 bg-white outline-none"
+                              className="w-full min-w-[155px] px-2.5 py-1 rounded-lg border border-orange-300 bg-white outline-none"
                             />
                           ) : (
                             st.fullName
@@ -1263,7 +1481,15 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                               className="px-2 py-1 rounded-lg border border-slate-200 bg-white outline-none"
                             />
                           ) : st.birthDate ? (
-                            formatShortVnDate(st.birthDate)
+                            <span
+                              className={
+                                birthMonthFilter !== null
+                                  ? "px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-semibold"
+                                  : ""
+                              }
+                            >
+                              {formatShortVnDate(st.birthDate)}
+                            </span>
                           ) : (
                             <span className="text-slate-300">—</span>
                           )}
@@ -1305,10 +1531,101 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                                 setEditDraft((p) => ({ ...p, nickname: e.target.value }))
                               }
                               placeholder="Tên ở nhà"
-                              className="w-full min-w-[110px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                              className="w-full min-w-[100px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
                             />
                           ) : (
                             st.nickname || <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.fatherName}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, fatherName: e.target.value }))
+                              }
+                              placeholder="Họ tên bố"
+                              className="w-full min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : (
+                            st.fatherName || <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="tel"
+                              value={editDraft.fatherPhone}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, fatherPhone: e.target.value }))
+                              }
+                              placeholder="SĐT bố"
+                              className="w-full min-w-[110px] px-2 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : st.fatherPhone ? (
+                            <a
+                              href={`tel:${st.fatherPhone.replace(/\s+/g, "")}`}
+                              className="inline-flex items-center gap-1 text-sky-700 hover:underline font-medium"
+                            >
+                              <Phone size={11} />
+                              {st.fatherPhone}
+                            </a>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.motherName}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, motherName: e.target.value }))
+                              }
+                              placeholder="Họ tên mẹ"
+                              className="w-full min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : (
+                            st.motherName || <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="tel"
+                              value={editDraft.motherPhone}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, motherPhone: e.target.value }))
+                              }
+                              placeholder="SĐT mẹ"
+                              className="w-full min-w-[110px] px-2 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : st.motherPhone ? (
+                            <a
+                              href={`tel:${st.motherPhone.replace(/\s+/g, "")}`}
+                              className="inline-flex items-center gap-1 text-pink-700 hover:underline font-medium"
+                            >
+                              <Phone size={11} />
+                              {st.motherPhone}
+                            </a>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.address}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, address: e.target.value }))
+                              }
+                              placeholder="Địa chỉ nhà..."
+                              className="w-full min-w-[180px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : (
+                            st.address || <span className="text-slate-300">—</span>
                           )}
                         </td>
                         <td className="px-3 py-2 text-amber-700">
@@ -1320,7 +1637,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                                 setEditDraft((p) => ({ ...p, notes: e.target.value }))
                               }
                               placeholder="Lưu ý..."
-                              className="w-full min-w-[150px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none"
+                              className="w-full min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none"
                             />
                           ) : (
                             st.notes || <span className="text-slate-300">—</span>
