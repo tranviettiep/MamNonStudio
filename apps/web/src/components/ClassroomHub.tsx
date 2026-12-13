@@ -116,6 +116,14 @@ interface ClassroomHubProps {
     rating: AssessmentRating;
     comment?: string;
   }) => Promise<void>;
+  onMarkThemeGoalAllAchieved: (params: {
+    themeId: string;
+    goalId: string;
+    domain: string;
+    mtCode: string;
+    existingIds: string[];
+    newStudentIds: string[];
+  }) => Promise<void>;
   onDeleteAssessment: (assessmentId: string) => Promise<void>;
 }
 
@@ -177,6 +185,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   onSaveHealthMeasurements,
   onImportClassroomExcel,
   onSaveAssessment,
+  onMarkThemeGoalAllAchieved,
   onDeleteAssessment,
 }) => {
   const [localTab, setLocalTab] = useState<ClassroomTab>("attendance");
@@ -305,6 +314,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   const [dailyRating, setDailyRating] = useState<AssessmentRating>("achieved");
   const [dailyComment, setDailyComment] = useState("");
   const [exportingWord, setExportingWord] = useState(false);
+  const [bulkGoalId, setBulkGoalId] = useState<string | null>(null);
 
   const themeGoals = useMemo(
     () =>
@@ -348,6 +358,34 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
       rating: nextRating,
       comment: existing?.comment ?? "",
     });
+  };
+
+  const handleMarkGoalColumnAllAchieved = async (goal: ThemePlan["goals"][number]) => {
+    if (!selectedTheme || bulkGoalId) return;
+    const existingIds: string[] = [];
+    const newStudentIds: string[] = [];
+    for (const st of activeStudents) {
+      const existing = themeAssessmentsMap.get(`${st.id}__${goal.id}`);
+      if (!existing) {
+        newStudentIds.push(st.id);
+      } else if (existing.rating !== "achieved") {
+        existingIds.push(existing.id);
+      }
+    }
+    if (existingIds.length === 0 && newStudentIds.length === 0) return;
+    setBulkGoalId(goal.id);
+    try {
+      await onMarkThemeGoalAllAchieved({
+        themeId: selectedTheme.id,
+        goalId: goal.id,
+        domain: goal.domain,
+        mtCode: goal.mtCode,
+        existingIds,
+        newStudentIds,
+      });
+    } finally {
+      setBulkGoalId(null);
+    }
   };
 
   // === Tab 3: Roster state ===
@@ -781,7 +819,8 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
           {assessMode === "theme" && selectedTheme && (
             <div className="bg-white rounded-2xl border border-slate-200/90 overflow-x-auto">
               <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 text-[11.5px] text-slate-500">
-                Bấm từng ô để chuyển nhanh trạng thái: <strong className="text-emerald-700">Đạt</strong> →{" "}
+                Bấm <strong>Tất cả Đạt</strong> ở đầu từng cột để chấm nhanh cả lớp, hoặc bấm từng ô để chuyển:{" "}
+                <strong className="text-emerald-700">Đạt</strong> →{" "}
                 <strong className="text-amber-700">Đang rèn</strong> →{" "}
                 <strong className="text-rose-700">Cần hỗ trợ</strong>
               </div>
@@ -791,18 +830,48 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                     <th className="sticky left-0 z-10 bg-slate-50 text-left px-3.5 py-3 font-bold text-slate-700 min-w-[215px] whitespace-nowrap border-r border-slate-200">
                       Họ và tên trẻ
                     </th>
-                    {themeGoals.map((g, idx) => (
-                      <th
-                        key={g.id}
-                        className="p-2.5 text-center font-bold text-slate-700 min-w-[115px]"
-                        title={`${g.domain}: ${g.objective}`}
-                      >
-                        <div className="whitespace-nowrap">{g.mtCode.trim() || `MT ${idx + 1}`}</div>
-                        <div className="text-[10px] font-normal text-slate-400 truncate max-w-[120px] mx-auto">
-                          {g.domain}
-                        </div>
-                      </th>
-                    ))}
+                    {themeGoals.map((g, idx) => {
+                      const allAchieved =
+                        activeStudents.length > 0 &&
+                        activeStudents.every(
+                          (st) => themeAssessmentsMap.get(`${st.id}__${g.id}`)?.rating === "achieved",
+                        );
+                      const isUpdatingCol = bulkGoalId === g.id;
+                      return (
+                        <th
+                          key={g.id}
+                          className="p-2.5 text-center font-bold text-slate-700 min-w-[120px] align-top"
+                          title={`${g.domain}: ${g.objective}`}
+                        >
+                          <div className="whitespace-nowrap">{g.mtCode.trim() || `MT ${idx + 1}`}</div>
+                          <div className="text-[10px] font-normal text-slate-400 truncate max-w-[120px] mx-auto">
+                            {g.domain}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={allAchieved || bulkGoalId !== null}
+                            onClick={() => void handleMarkGoalColumnAllAchieved(g)}
+                            title={
+                              allAchieved
+                                ? "Cả lớp đã đạt mục tiêu này"
+                                : `Chấm nhanh tất cả ${activeStudents.length} trẻ là Đạt cho ${g.mtCode.trim() || `MT ${idx + 1}`}`
+                            }
+                            className={`mt-1.5 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap transition ${
+                              allAchieved
+                                ? "bg-emerald-50 text-emerald-600 border border-emerald-200 cursor-default"
+                                : "bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50 cursor-pointer disabled:opacity-50"
+                            }`}
+                          >
+                            {isUpdatingCol ? (
+                              <Loader2 size={10} className="animate-spin" />
+                            ) : (
+                              <Check size={10} />
+                            )}
+                            {allAchieved ? "Đủ Đạt" : "Tất cả Đạt"}
+                          </button>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -844,8 +913,31 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
           {assessMode === "daily" && (
             <div className="space-y-4">
               <div className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3 text-xs">
-                <div className="font-bold text-slate-800">
-                  Ghi nhận xét nổi bật ngày {formatVietnameseDate(selectedDate) || formatShortVnDate(selectedDate)}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-slate-800">
+                    Ghi nhận xét nổi bật ngày{" "}
+                    {formatVietnameseDate(selectedDate) || formatShortVnDate(selectedDate)}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-slate-500 font-medium">
+                      <span>Ngày:</span>
+                      <input
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => {
+                          if (e.target.value) setSelectedDate(e.target.value);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800 outline-none focus:border-orange-400"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDate(new Date().toISOString().slice(0, 10))}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                    >
+                      Hôm nay
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <select
@@ -908,11 +1000,22 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 ) : (
                   dailyAssessmentsForDate.map((item) => {
                     const st = studentsById.get(item.studentId);
+                    const ratingPill =
+                      item.rating === "achieved"
+                        ? { label: "Tốt / Đạt", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+                        : item.rating === "in_progress"
+                          ? { label: "Đang tiến bộ", cls: "bg-amber-50 text-amber-700 border-amber-200" }
+                          : { label: "Cần hỗ trợ", cls: "bg-rose-50 text-rose-700 border-rose-200" };
                     return (
                       <div key={item.id} className="p-3.5 flex items-center justify-between gap-3">
-                        <div>
-                          <div className="font-bold text-slate-800">{st?.fullName || "Trẻ"}</div>
-                          <div className="text-slate-600 mt-0.5">{item.comment}</div>
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-800">{st?.fullName || "Trẻ"}</span>
+                            <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${ratingPill.cls}`}>
+                              {ratingPill.label}
+                            </span>
+                          </div>
+                          <div className="text-slate-600">{item.comment}</div>
                         </div>
                         <button
                           type="button"

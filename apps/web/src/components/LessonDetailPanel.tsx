@@ -31,6 +31,7 @@ interface LessonDetailPanelProps {
   lesson: LessonPlan;
   profile: ClassProfile;
   assets: TeachingAsset[];
+  embedded?: boolean;
   onSave: (lesson: LessonPlan) => Promise<void>;
   onBackToDay?: () => void;
   onRequestAiRevise: (lesson: LessonPlan) => void | Promise<void>;
@@ -45,6 +46,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
   lesson,
   profile,
   assets,
+  embedded = false,
   onSave,
   onBackToDay,
   onRequestAiRevise,
@@ -103,21 +105,29 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            {onBackToDay && (
-              <button
-                type="button"
-                onClick={onBackToDay}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
-              >
-                <ArrowLeft size={13} />
-                Về Kế hoạch ngày
-              </button>
-            )}
-            <span>{draft.themeName}</span>
-            {draft.branchName && (
+            {embedded ? (
+              <span className="font-bold uppercase tracking-wide text-orange-600">
+                II. Hoạt động học — Giáo án chi tiết
+              </span>
+            ) : (
               <>
-                <span>•</span>
-                <span>{draft.branchName}</span>
+                {onBackToDay && (
+                  <button
+                    type="button"
+                    onClick={onBackToDay}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    <ArrowLeft size={13} />
+                    Về Kế hoạch ngày
+                  </button>
+                )}
+                <span>{draft.themeName}</span>
+                {draft.branchName && (
+                  <>
+                    <span>•</span>
+                    <span>{draft.branchName}</span>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -146,10 +156,15 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
               type="button"
               disabled={exporting}
               onClick={handleExport}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                embedded
+                  ? "border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                  : "bg-slate-900 hover:bg-slate-800 text-white"
+              }`}
+              title="Xuất riêng file Word giáo án này (phù hợp dự giờ / thao giảng)"
             >
               <Download size={14} />
-              {exporting ? "Đang xuất..." : "Xuất Word (.docx)"}
+              {exporting ? "Đang xuất..." : embedded ? "Xuất riêng Giáo án" : "Xuất Word (.docx)"}
             </button>
           </div>
         </div>
@@ -161,7 +176,7 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
             setDraft({ ...draft, topic: e.target.value });
             setDirty(true);
           }}
-          className="w-full text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
+          className="w-full text-lg sm:text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
         />
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">

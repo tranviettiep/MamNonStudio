@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   DEFAULT_CLASS_PROFILE,
+  type AiRequestMode,
   type AttendanceRecord,
   type ClassProfile,
   type DayPlan,
@@ -83,6 +84,7 @@ import {
   saveHealthMeasurementsBulk,
   saveMonthlyMealCalendar,
   saveStudent,
+  saveThemeGoalBulkRating,
   upsertAttendanceBulk,
 } from "./lib/classroom-api";
 import { studioPwa, type PwaState } from "./lib/pwa";
@@ -263,18 +265,96 @@ export const App: React.FC = () => {
     if (selection.kind === "week" || selection.kind === "day") {
       return weeks.find((w) => w.id === selection.weekId) ?? null;
     }
+    if (selection.kind === "lesson") {
+      if (selection.weekId) {
+        const byId = weeks.find((w) => w.id === selection.weekId);
+        if (byId) return byId;
+      }
+      return (
+        weeks.find((w) =>
+          w.days.some((d) => d.learningActivity.lessonId === selection.lessonId),
+        ) ?? null
+      );
+    }
     return null;
   }, [selection, weeks]);
 
   const selectedDay = useMemo(() => {
-    if (selection?.kind !== "day" || !selectedWeek) return null;
-    return selectedWeek.days.find((d) => d.id === selection.dayId) ?? null;
+    if (!selectedWeek || !selection) return null;
+    if (selection.kind === "day") {
+      return selectedWeek.days.find((d) => d.id === selection.dayId) ?? null;
+    }
+    if (selection.kind === "lesson") {
+      if (selection.dayId) {
+        const byId = selectedWeek.days.find((d) => d.id === selection.dayId);
+        if (byId) return byId;
+      }
+      return (
+        selectedWeek.days.find((d) => d.learningActivity.lessonId === selection.lessonId) ?? null
+      );
+    }
+    return null;
   }, [selection, selectedWeek]);
 
   const selectedLesson = useMemo(() => {
     if (selection?.kind !== "lesson") return null;
     return lessons.find((l) => l.id === selection.lessonId) ?? null;
   }, [selection, lessons]);
+
+  const handleSaveLesson = async (updated: LessonPlan) => {
+    if (!userId) return;
+    await saveLesson(userId, updated);
+    await refreshWorkspace();
+    showToast("Đã lưu Giáo án chi tiết.");
+  };
+
+  const handleRequestAiRevise = (l: LessonPlan) => {
+    setAiDraft({
+      mode: "revise_lesson",
+      title: l.topic,
+      contextLabel: [l.domain, l.themeName, l.branchName].filter(Boolean).join(" • "),
+      targetLessonId: l.id,
+      targetDayId: l.dayId,
+      payload: {
+        topic: l.topic,
+        themeName: l.themeName,
+        branchName: l.branchName,
+        domain: l.domain,
+        date: l.date,
+      },
+      toastMessage: "Đã gửi yêu cầu nâng cấp giáo án sang AI!",
+    });
+  };
+
+  const handleRequestAiAsset = (l: LessonPlan, mode: AiRequestMode) => {
+    const label =
+      mode === "create_game"
+        ? "Trò chơi 12 chặng"
+        : mode === "create_slide"
+          ? "Slide 16:9"
+          : "Phiếu bài tập A4";
+    setAiDraft({
+      mode,
+      title: l.topic,
+      contextLabel: `${label} • ${[l.themeName, l.branchName].filter(Boolean).join(" — ")}`,
+      targetLessonId: l.id,
+      targetDayId: l.dayId,
+      payload: {
+        topic: l.topic,
+        themeName: l.themeName,
+        branchName: l.branchName,
+        domain: l.domain,
+      },
+      toastMessage: `Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang AI!`,
+    });
+  };
+
+  const handleUploadLessonFile = async (file: File, lessonId: string) => {
+    if (!userId) return;
+    await uploadTeachingFile({ userId, file, lessonId });
+    await refreshWorkspace();
+    showToast(`Đã tải lên tệp "${file.name}" gắn vào bài dạy!`);
+  };
 
   const activeStudentCount = useMemo(
     () => students.filter((s) => s.isActive).length,
@@ -569,122 +649,81 @@ export const App: React.FC = () => {
                   });
                 }}
               />
-            ) : selectedWeek && selectedDay && selection?.kind === "day" ? (
-              <DayDetailPanel
-                week={selectedWeek}
-                day={selectedDay}
-                linkedLesson={
-                  selectedDay.learningActivity.lessonId
+            ) : selectedWeek &&
+              selectedDay &&
+              (selection?.kind === "day" || selection?.kind === "lesson") ? (
+              (() => {
+                const resolvedLesson =
+                  (selectedDay.learningActivity.lessonId
                     ? lessonsById[selectedDay.learningActivity.lessonId] ?? null
-                    : null
-                }
-                profile={profile}
-                onSaveDay={async (updatedDay: DayPlan) => {
-                  await saveDayPlan(userId, updatedDay);
-                  await refreshWorkspace();
-                  showToast("Đã lưu Kế hoạch ngày.");
-                }}
-                onOpenOrCreateLesson={async (w, d) => {
-                  if (d.learningActivity.lessonId && lessonsById[d.learningActivity.lessonId]) {
-                    setSelection({
-                      kind: "lesson",
-                      lessonId: d.learningActivity.lessonId,
-                      weekId: w.id,
-                      dayId: d.id,
-                    });
-                    return;
-                  }
-                  const created = await createLessonForDay(userId, w, d, profile);
-                  await refreshWorkspace();
-                  setSelection({ kind: "lesson", lessonId: created.id, weekId: w.id, dayId: d.id });
-                  showToast("Đã tạo Giáo án chi tiết mới.");
-                }}
-                onRequestAiLesson={async (w, d) => {
-                  const existingLessonId = d.learningActivity.lessonId || undefined;
-                  setAiDraft({
-                    mode: existingLessonId ? "revise_lesson" : "create_lesson",
-                    title: d.learningActivity.topic || d.learningActivity.domain || "Hoạt động học",
-                    contextLabel: `${w.themeName} — ${w.branchName}${d.date ? ` • ${d.date}` : ""}`,
-                    targetWeekId: w.id,
-                    targetDayId: d.id,
-                    targetLessonId: existingLessonId,
-                    payload: {
-                      themeName: w.themeName,
-                      branchName: w.branchName,
-                      domain: d.learningActivity.domain,
-                      topic: d.learningActivity.topic,
-                      date: d.date,
-                    },
-                    toastMessage: existingLessonId
-                      ? "Đã gửi yêu cầu nâng cấp Giáo án chi tiết sang AI!"
-                      : "Đã gửi yêu cầu soạn Giáo án chi tiết sang AI!",
-                  });
-                }}
-              />
+                    : null) ?? selectedLesson;
+                const dayLessonAssets = resolvedLesson
+                  ? assets.filter((a) => a.lessonId === resolvedLesson.id)
+                  : [];
+                return (
+                  <DayDetailPanel
+                    week={selectedWeek}
+                    day={selectedDay}
+                    linkedLesson={resolvedLesson}
+                    lessonAssets={dayLessonAssets}
+                    profile={profile}
+                    onSaveDay={async (updatedDay: DayPlan) => {
+                      await saveDayPlan(userId, updatedDay);
+                      await refreshWorkspace();
+                      showToast("Đã lưu Kế hoạch ngày.");
+                    }}
+                    onCreateLesson={async (w, d) => {
+                      const created = await createLessonForDay(userId, w, d, profile);
+                      await refreshWorkspace();
+                      setSelection({
+                        kind: "day",
+                        themeId: w.themeId,
+                        weekId: w.id,
+                        dayId: d.id,
+                      });
+                      showToast(`Đã tạo Giáo án chi tiết "${created.topic}".`);
+                    }}
+                    onRequestAiLesson={async (w, d) => {
+                      const existingLessonId = d.learningActivity.lessonId || undefined;
+                      setAiDraft({
+                        mode: existingLessonId ? "revise_lesson" : "create_lesson",
+                        title:
+                          d.learningActivity.topic || d.learningActivity.domain || "Hoạt động học",
+                        contextLabel: `${w.themeName} — ${w.branchName}${d.date ? ` • ${d.date}` : ""}`,
+                        targetWeekId: w.id,
+                        targetDayId: d.id,
+                        targetLessonId: existingLessonId,
+                        payload: {
+                          themeName: w.themeName,
+                          branchName: w.branchName,
+                          domain: d.learningActivity.domain,
+                          topic: d.learningActivity.topic,
+                          date: d.date,
+                        },
+                        toastMessage: existingLessonId
+                          ? "Đã gửi yêu cầu nâng cấp Giáo án chi tiết sang AI!"
+                          : "Đã gửi yêu cầu soạn Giáo án chi tiết sang AI!",
+                      });
+                    }}
+                    onSaveLesson={handleSaveLesson}
+                    onRequestAiRevise={handleRequestAiRevise}
+                    onRequestAiAsset={handleRequestAiAsset}
+                    onUploadFile={handleUploadLessonFile}
+                    onLaunchGame={(a) => setActiveGameAsset(a)}
+                    onLaunchSlide={(a) => setActiveSlideAsset(a)}
+                    onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
+                  />
+                );
+              })()
             ) : selectedLesson ? (
               <LessonDetailPanel
                 lesson={selectedLesson}
                 profile={profile}
                 assets={assets.filter((a) => a.lessonId === selectedLesson.id)}
-                onSave={async (updated) => {
-                  await saveLesson(userId, updated);
-                  await refreshWorkspace();
-                  showToast("Đã lưu Giáo án chi tiết.");
-                }}
-                onBackToDay={
-                  selection?.kind === "lesson" && selection.weekId && selection.dayId
-                    ? () =>
-                        setSelection({
-                          kind: "day",
-                          weekId: selection.weekId!,
-                          dayId: selection.dayId!,
-                        })
-                    : undefined
-                }
-                onRequestAiRevise={(l) => {
-                  setAiDraft({
-                    mode: "revise_lesson",
-                    title: l.topic,
-                    contextLabel: [l.domain, l.themeName, l.branchName].filter(Boolean).join(" • "),
-                    targetLessonId: l.id,
-                    targetDayId: l.dayId,
-                    payload: {
-                      topic: l.topic,
-                      themeName: l.themeName,
-                      branchName: l.branchName,
-                      domain: l.domain,
-                      date: l.date,
-                    },
-                    toastMessage: "Đã gửi yêu cầu nâng cấp giáo án sang AI!",
-                  });
-                }}
-                onRequestAiAsset={(l, mode) => {
-                  const label =
-                    mode === "create_game"
-                      ? "Trò chơi 12 chặng"
-                      : mode === "create_slide"
-                        ? "Slide 16:9"
-                        : "Phiếu bài tập A4";
-                  setAiDraft({
-                    mode,
-                    title: l.topic,
-                    contextLabel: `${label} • ${[l.themeName, l.branchName].filter(Boolean).join(" — ")}`,
-                    targetLessonId: l.id,
-                    targetDayId: l.dayId,
-                    payload: {
-                      topic: l.topic,
-                      themeName: l.themeName,
-                      branchName: l.branchName,
-                      domain: l.domain,
-                    },
-                    toastMessage: `Đã gửi yêu cầu sinh ${label} cho bài "${l.topic}" sang AI!`,
-                  });
-                }}
-                onUploadFile={async (file, lessonId) => {
-                  await uploadTeachingFile({ userId, file, lessonId });
-                  await refreshWorkspace();
-                  showToast(`Đã tải lên tệp "${file.name}" gắn vào bài dạy!`);
-                }}
+                onSave={handleSaveLesson}
+                onRequestAiRevise={handleRequestAiRevise}
+                onRequestAiAsset={handleRequestAiAsset}
+                onUploadFile={handleUploadLessonFile}
                 onLaunchGame={(a) => setActiveGameAsset(a)}
                 onLaunchSlide={(a) => setActiveSlideAsset(a)}
                 onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
@@ -851,6 +890,13 @@ export const App: React.FC = () => {
               await saveAssessment({ userId, ...params });
               await refreshWorkspace();
               showToast("Đã lưu đánh giá trẻ.");
+            }}
+            onMarkThemeGoalAllAchieved={async (params) => {
+              await saveThemeGoalBulkRating({ userId, ...params, rating: "achieved" });
+              await refreshWorkspace();
+              showToast(
+                `Đã chấm toàn bộ lớp "Đạt" cho mục tiêu ${params.mtCode || "đã chọn"}!`,
+              );
             }}
             onDeleteAssessment={async (assessmentId) => {
               await deleteAssessment(userId, assessmentId);

@@ -363,6 +363,44 @@ export async function saveAssessment(params: {
   if (error) throw error;
 }
 
+export async function saveThemeGoalBulkRating(params: {
+  userId: string;
+  themeId: string;
+  goalId: string;
+  domain: string;
+  mtCode: string;
+  rating: AssessmentRating;
+  existingIds: string[];
+  newStudentIds: string[];
+}): Promise<void> {
+  if (params.existingIds.length > 0) {
+    const { error } = await supabase
+      .from("student_assessments")
+      .update({ rating: params.rating })
+      .in("id", params.existingIds)
+      .eq("user_id", params.userId);
+    if (error) throw error;
+  }
+
+  if (params.newStudentIds.length > 0) {
+    const rows = params.newStudentIds.map((studentId) => ({
+      user_id: params.userId,
+      student_id: studentId,
+      assessment_type: "theme" as const,
+      theme_id: params.themeId,
+      day_plan_id: null,
+      assessment_date: null,
+      goal_id: params.goalId,
+      domain: params.domain,
+      mt_code: params.mtCode,
+      rating: params.rating,
+      comment: "",
+    }));
+    const { error } = await supabase.from("student_assessments").insert(rows);
+    if (error) throw error;
+  }
+}
+
 export async function deleteAssessment(userId: string, assessmentId: string): Promise<void> {
   const { error } = await supabase
     .from("student_assessments")
