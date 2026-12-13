@@ -60,6 +60,7 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
   embedded = false,
 }) => {
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [expandedThemes, setExpandedThemes] = useState<Record<string, boolean>>(() => {
     const first = themes.find((t) => t.orderIndex !== null);
     return first ? { [first.id]: true } : {};
@@ -438,6 +439,28 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              onClick={() => {
+                if (searchOpen && !query) {
+                  setSearchOpen(false);
+                } else if (searchOpen) {
+                  setQuery("");
+                  setSearchOpen(false);
+                } else {
+                  setSearchOpen(true);
+                }
+              }}
+              className={`p-1.5 rounded-xl border transition shrink-0 cursor-pointer ${
+                searchOpen || query
+                  ? "bg-orange-50 border-orange-200 text-orange-600"
+                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+              }`}
+              title={searchOpen ? "Đóng ô tìm kiếm" : "Tìm chủ đề, tuần nhánh, tên bài..."}
+              aria-label="Tìm kiếm chủ đề, tuần nhánh, tên bài"
+            >
+              <Search size={14} />
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenCreateTheme(true)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[11.5px] font-semibold shadow-xs transition whitespace-nowrap shrink-0 cursor-pointer"
               title="Thêm chủ đề mới vào lịch năm học"
@@ -458,17 +481,37 @@ export const AcademicYearSidebar: React.FC<AcademicYearSidebarProps> = ({
           </div>
         </div>
 
-        {/* Ô tìm kiếm gọn */}
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm chủ đề, tuần nhánh, tên bài..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-slate-100/80 border border-transparent focus:bg-white focus:border-orange-300 outline-none transition"
-          />
-        </div>
+        {/* Ô tìm kiếm thu gọn — chỉ mở khi bấm kính lúp để tối ưu không gian hiển thị */}
+        {(searchOpen || query) && (
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  setSearchOpen(false);
+                }
+              }}
+              placeholder="Tìm chủ đề, tuần nhánh, tên bài..."
+              className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl bg-slate-100/80 border border-transparent focus:bg-white focus:border-orange-300 outline-none transition"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setSearchOpen(false);
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+              aria-label="Đóng tìm kiếm"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Thân cây 3 cấp có thể cuộn độc lập */}

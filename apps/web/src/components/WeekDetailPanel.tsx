@@ -75,10 +75,10 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
   return (
     <div className="w-full space-y-5">
       {/* Header Tuần gọn */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mb-1">
               <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-bold">
                 Tuần {draft.weekNumber}
               </span>
@@ -86,7 +86,7 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
               {draft.startDate && draft.endDate && (
                 <>
                   <span>•</span>
-                  <span className="font-medium text-slate-700">
+                  <span className="font-medium text-slate-700 whitespace-nowrap">
                     {formatShortVnDate(draft.startDate)} – {formatShortVnDate(draft.endDate)}
                   </span>
                 </>
@@ -99,11 +99,11 @@ export const WeekDetailPanel: React.FC<WeekDetailPanelProps> = ({
                 setDraft({ ...draft, branchName: e.target.value });
                 setDirty(true);
               }}
-              className="w-full text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
+              className="w-full text-lg sm:text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {dirty && (
               <button
                 type="button"

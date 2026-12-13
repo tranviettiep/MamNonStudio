@@ -110,21 +110,21 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
   return (
     <div className="w-full space-y-5">
       {/* Header tinh gọn */}
-      <div className={`rounded-2xl border-2 ${style.border} bg-white p-5 shadow-xs`}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className={`w-11 h-11 rounded-2xl ${style.badgeBg} ${style.badgeText} flex items-center justify-center shrink-0`}>
-              <ThemeIcon iconKey={draft.iconKey} size={22} />
+      <div className={`rounded-2xl border-2 ${style.border} bg-white p-4 sm:p-5 shadow-xs`}>
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
+          <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
+            <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${style.badgeBg} ${style.badgeText} flex items-center justify-center shrink-0`}>
+              <ThemeIcon iconKey={draft.iconKey} size={20} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mb-1">
                 <span className="font-semibold uppercase tracking-wide">Kế hoạch chủ đề</span>
                 <span>•</span>
                 <span>{draft.weekCount} tuần</span>
                 {isScheduled && draft.startDate && draft.endDate ? (
                   <>
                     <span>•</span>
-                    <span className="text-emerald-700 font-medium">
+                    <span className="text-emerald-700 font-medium whitespace-nowrap">
                       {formatShortVnDate(draft.startDate)} – {formatShortVnDate(draft.endDate)}
                     </span>
                   </>
@@ -141,12 +141,12 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
                   setDraft({ ...draft, themeName: e.target.value });
                   setDirty(true);
                 }}
-                className="w-full text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
+                className="w-full text-lg sm:text-xl font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-orange-400 outline-none pb-0.5"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {dirty && (
               <button
                 type="button"
@@ -190,7 +190,7 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
               {isScheduled ? "Rút về kho chưa xếp lịch" : "Đưa vào lịch năm học 35 tuần"}
             </button>
 
-            <label className="inline-flex items-center gap-1.5 text-slate-500">
+            <label className="inline-flex flex-wrap items-center gap-1.5 text-slate-500">
               Ngày bắt đầu riêng (tùy chọn):
               <input
                 type="date"

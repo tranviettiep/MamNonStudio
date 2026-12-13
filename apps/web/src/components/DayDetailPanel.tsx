@@ -72,19 +72,19 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({
   return (
     <div className="w-full space-y-5">
       {/* Header Kế hoạch ngày */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="text-xs text-slate-500 flex items-center gap-2 mb-1">
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5 sm:gap-4">
+        <div className="min-w-0">
+          <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
             <span className="font-bold text-orange-600">Tuần {week.weekNumber}</span>
             <span>•</span>
             <span>{week.branchName}</span>
           </div>
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">
             {draft.date ? formatVietnameseDate(draft.date) : dayOfWeekLabel(draft.dayOfWeek)}
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {dirty && (
             <button
               type="button"

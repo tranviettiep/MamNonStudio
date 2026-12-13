@@ -100,9 +100,9 @@ export const LessonDetailPanel: React.FC<LessonDetailPanelProps> = ({
   return (
     <div className="w-full space-y-5">
       {/* Header Giáo án */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-3">
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
             {onBackToDay && (
               <button
                 type="button"
