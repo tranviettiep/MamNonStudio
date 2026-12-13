@@ -966,11 +966,12 @@ export async function buildDayDocxUint8Array(
   return new Uint8Array(await Packer.toBuffer(buildDayDocument(day, week, linkedLesson, profile)));
 }
 
-export function buildWeekDocument(
+function buildWeekBlocks(
   week: WeekPlan,
   lessonsById: Record<string, LessonPlan>,
   profile: ClassProfile,
-): Document {
+  includePrincipalFooter = true,
+): Array<Paragraph | Table> {
   const style = week.templateStyle || profile.templateStyle;
   const children: Array<Paragraph | Table> = [];
 
@@ -1084,11 +1085,19 @@ export function buildWeekDocument(
     children.push(...buildDayBlocks(day, week, linkedLesson, style));
   }
 
-  if (style === "mau_2") {
+  if (includePrincipalFooter && style === "mau_2") {
     children.push(...buildPrincipalFooter(profile));
   }
 
-  return wrapA4Document(children);
+  return children;
+}
+
+export function buildWeekDocument(
+  week: WeekPlan,
+  lessonsById: Record<string, LessonPlan>,
+  profile: ClassProfile,
+): Document {
+  return wrapA4Document(buildWeekBlocks(week, lessonsById, profile, true));
 }
 
 export async function buildWeekDocxBlob(
@@ -1116,11 +1125,12 @@ function makePercentCell(paragraphs: Paragraph[], pct: number): TableCell {
   });
 }
 
-export function buildThemeDocument(
+function buildThemeSummaryBlocks(
   theme: ThemePlan,
   linkedWeeks: WeekPlan[],
   profile: ClassProfile,
-): Document {
+  includePrincipalFooter = true,
+): Array<Paragraph | Table> {
   const children: Array<Paragraph | Table> = [];
 
   if (profile.schoolName?.trim()) {
@@ -1308,11 +1318,19 @@ export function buildThemeDocument(
     );
   }
 
-  if (profile.templateStyle === "mau_2") {
+  if (includePrincipalFooter && profile.templateStyle === "mau_2") {
     children.push(...buildPrincipalFooter(profile));
   }
 
-  return wrapA4Document(children);
+  return children;
+}
+
+export function buildThemeDocument(
+  theme: ThemePlan,
+  linkedWeeks: WeekPlan[],
+  profile: ClassProfile,
+): Document {
+  return wrapA4Document(buildThemeSummaryBlocks(theme, linkedWeeks, profile, true));
 }
 
 export async function buildThemeDocxBlob(
@@ -1329,6 +1347,50 @@ export async function buildThemeDocxUint8Array(
   profile: ClassProfile,
 ): Promise<Uint8Array> {
   return new Uint8Array(await Packer.toBuffer(buildThemeDocument(theme, linkedWeeks, profile)));
+}
+
+/**
+ * Xuất Trọn bộ Chủ đề (Tầng 1: Khung Chủ đề + Tầng 2: Tất cả Kế hoạch tuần + Tầng 3: Tất cả Kế hoạch ngày & Giáo án chi tiết).
+ */
+export function buildFullThemeDocument(
+  theme: ThemePlan,
+  linkedWeeks: WeekPlan[],
+  lessonsById: Record<string, LessonPlan>,
+  profile: ClassProfile,
+): Document {
+  const sortedWeeks = [...linkedWeeks].sort(
+    (a, b) => (a.weekInTheme - b.weekInTheme) || (a.weekNumber - b.weekNumber),
+  );
+  const children: Array<Paragraph | Table> = [
+    ...buildThemeSummaryBlocks(theme, sortedWeeks, profile, sortedWeeks.length === 0),
+  ];
+
+  for (const week of sortedWeeks) {
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+    children.push(...buildWeekBlocks(week, lessonsById, profile, true));
+  }
+
+  return wrapA4Document(children);
+}
+
+export async function buildFullThemeDocxBlob(
+  theme: ThemePlan,
+  linkedWeeks: WeekPlan[],
+  lessonsById: Record<string, LessonPlan>,
+  profile: ClassProfile,
+): Promise<Blob> {
+  return Packer.toBlob(buildFullThemeDocument(theme, linkedWeeks, lessonsById, profile));
+}
+
+export async function buildFullThemeDocxUint8Array(
+  theme: ThemePlan,
+  linkedWeeks: WeekPlan[],
+  lessonsById: Record<string, LessonPlan>,
+  profile: ClassProfile,
+): Promise<Uint8Array> {
+  return new Uint8Array(
+    await Packer.toBuffer(buildFullThemeDocument(theme, linkedWeeks, lessonsById, profile)),
+  );
 }
 
 export function sanitizeVietnameseFileName(raw: string): string {

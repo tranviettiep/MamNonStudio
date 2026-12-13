@@ -501,6 +501,7 @@ export const App: React.FC = () => {
               <ThemeDetailPanel
                 theme={selectedTheme}
                 weeks={weeks.filter((w) => w.themeId === selectedTheme.id)}
+                lessonsById={lessonsById}
                 profile={profile}
                 onSave={async (updated) => {
                   await saveTheme(userId, updated);

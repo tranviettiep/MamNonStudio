@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BookOpenCheck,
   CalendarClock,
   ChevronDown,
   ChevronRight,
@@ -11,10 +12,12 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  buildFullThemeDocxBlob,
   buildThemeDocxBlob,
   formatShortVnDate,
   sanitizeVietnameseFileName,
   type ClassProfile,
+  type LessonPlan,
   type ThemePlan,
   type WeekPlan,
 } from "@mamnonstudio/shared";
@@ -26,6 +29,7 @@ import { AutoResizeTextarea } from "./AutoResizeTextarea";
 interface ThemeDetailPanelProps {
   theme: ThemePlan;
   weeks: WeekPlan[];
+  lessonsById: Record<string, LessonPlan>;
   profile: ClassProfile;
   onSave: (theme: ThemePlan) => Promise<void>;
   onDelete: (themeId: string) => Promise<void>;
@@ -37,6 +41,7 @@ interface ThemeDetailPanelProps {
 export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
   theme,
   weeks,
+  lessonsById,
   profile,
   onSave,
   onDelete,
@@ -47,7 +52,7 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
   const [draft, setDraft] = useState<ThemePlan>(theme);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exportingMode, setExportingMode] = useState<"summary" | "full" | null>(null);
   const [openSection, setOpenSection] = useState<"weeks" | "goals" | "prep">("weeks");
 
   useEffect(() => {
@@ -58,6 +63,12 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
   const style = getThemeStyle(draft.colorToken);
   const isScheduled = draft.orderIndex !== null;
   const linkedWeeks = [...weeks].sort((a, b) => a.weekInTheme - b.weekInTheme);
+  const totalLessonCount = linkedWeeks.reduce(
+    (sum, w) =>
+      sum +
+      w.days.filter((d) => Boolean(d.learningActivity.lessonId && lessonsById[d.learningActivity.lessonId])).length,
+    0,
+  );
 
   const handleSave = async () => {
     setSaving(true);
@@ -69,14 +80,25 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
     }
   };
 
-  const handleExport = async () => {
-    setExporting(true);
+  const handleExportSummary = async () => {
+    setExportingMode("summary");
     try {
       const blob = await buildThemeDocxBlob(draft, linkedWeeks, profile);
       const datePart = draft.startDate ? `${draft.startDate}_` : "";
       downloadBlob(blob, `KeHoachChuDe_${datePart}${sanitizeVietnameseFileName(draft.themeName)}.docx`);
     } finally {
-      setExporting(false);
+      setExportingMode(null);
+    }
+  };
+
+  const handleExportFull = async () => {
+    setExportingMode("full");
+    try {
+      const blob = await buildFullThemeDocxBlob(draft, linkedWeeks, lessonsById, profile);
+      const datePart = draft.startDate ? `${draft.startDate}_` : "";
+      downloadBlob(blob, `TronBoChuDe_${datePart}${sanitizeVietnameseFileName(draft.themeName)}.docx`);
+    } finally {
+      setExportingMode(null);
     }
   };
 
@@ -168,12 +190,23 @@ export const ThemeDetailPanel: React.FC<ThemeDetailPanelProps> = ({
             </button>
             <button
               type="button"
-              disabled={exporting}
-              onClick={handleExport}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              disabled={exportingMode !== null}
+              onClick={handleExportSummary}
+              title="Xuất bản tóm tắt Khung Chủ đề (~5–6 trang)"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-semibold cursor-pointer"
             >
               <Download size={14} />
-              {exporting ? "Đang xuất..." : "Xuất Word"}
+              {exportingMode === "summary" ? "Đang xuất..." : "Xuất khung"}
+            </button>
+            <button
+              type="button"
+              disabled={exportingMode !== null}
+              onClick={handleExportFull}
+              title={`Xuất trọn bộ 1 file Word gồm Khung chủ đề + ${linkedWeeks.length} Kế hoạch tuần + Kế hoạch ngày & ${totalLessonCount} Giáo án chi tiết`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+            >
+              <BookOpenCheck size={14} />
+              {exportingMode === "full" ? "Đang gộp Word..." : "Xuất trọn bộ"}
             </button>
           </div>
         </div>
