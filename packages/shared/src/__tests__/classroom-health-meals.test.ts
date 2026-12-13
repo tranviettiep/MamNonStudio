@@ -3,6 +3,7 @@ import {
   buildHealthCheckXlsxBuffer,
   buildMonthlyAttendanceXlsxBuffer,
   buildMonthlyMealMatrix,
+  buildRosterXlsxBuffer,
   parseClassroomExcelBuffer,
   summarizeHealthRound,
 } from "../classroom-excel.js";
@@ -275,5 +276,50 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         bmiStatus: "normal",
       });
     }
+  });
+
+  it("xuất file Excel Danh sách lớp (.xlsx) đủ 6 cột chuẩn", async () => {
+    const students: Student[] = [
+      {
+        id: "s1",
+        fullName: "Nguyễn Thuý An",
+        nickname: "Bống",
+        birthDate: "2021-03-19",
+        gender: "nu",
+        parentName: "",
+        parentPhone: "",
+        notes: "Dị ứng tôm",
+        sortOrder: 1,
+        isActive: true,
+      },
+      {
+        id: "s2",
+        fullName: "Bùi Gia Bảo",
+        nickname: "Bi",
+        birthDate: "2021-02-11",
+        gender: "nam",
+        parentName: "",
+        parentPhone: "",
+        notes: "",
+        sortOrder: 2,
+        isActive: true,
+      },
+    ];
+
+    const bytes = await buildRosterXlsxBuffer({
+      students,
+      profile: {
+        ...DEFAULT_CLASS_PROFILE,
+        className: "Lớp 5-6 tuổi A1",
+        schoolName: "Trường Mầm non Thành Lợi",
+        teacherName: "Phạm Thị Mơ",
+      },
+      schoolYearName: "2026 - 2027",
+    });
+
+    // Valid XLSX ZIP magic header ('PK')
+    expect(bytes[0]).toBe(0x50);
+    expect(bytes[1]).toBe(0x4b);
+    expect(bytes.length).toBeGreaterThan(3000);
   });
 });

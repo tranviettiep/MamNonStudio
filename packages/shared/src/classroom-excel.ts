@@ -658,6 +658,133 @@ export async function buildHealthCheckXlsxBlob(params: {
   });
 }
 
+/**
+ * Xuất Excel Danh sách lớp (.xlsx) với đủ 6 cột chuẩn:
+ * STT | Họ và tên bé | Ngày sinh | Giới tính | Tên ở nhà | Lưu ý
+ */
+export async function buildRosterXlsxBuffer(params: {
+  students: Student[];
+  profile: ClassProfile;
+  schoolYearName: string;
+}): Promise<Uint8Array> {
+  const ExcelJS = await loadExcelJs();
+  const { students, profile, schoolYearName } = params;
+  const activeStudents = students.filter((s) => s.isActive);
+  const maleCount = activeStudents.filter((s) => s.gender === "nam").length;
+  const femaleCount = activeStudents.filter((s) => s.gender === "nu").length;
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "MamNonStudio";
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet(sanitizeSheetName(`DS_${profile.className || "Lop"}`), {
+    pageSetup: {
+      orientation: "portrait",
+      paperSize: 9, // A4
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+
+  ws.getColumn(1).width = 6; // STT
+  ws.getColumn(2).width = 26; // Họ và tên bé
+  ws.getColumn(3).width = 14; // Ngày sinh
+  ws.getColumn(4).width = 11; // Giới tính
+  ws.getColumn(5).width = 16; // Tên ở nhà
+  ws.getColumn(6).width = 28; // Lưu ý
+
+  // Title block
+  ws.mergeCells("A1:F1");
+  ws.getCell("A1").value = (profile.schoolName || "TRƯỜNG MẦM NON").toUpperCase();
+  ws.getCell("A1").font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell("A1").alignment = { horizontal: "left", vertical: "middle" };
+
+  ws.mergeCells("A2:F2");
+  ws.getCell("A2").value = `DANH SÁCH TRẺ ${profile.className.toUpperCase()}`;
+  ws.getCell("A2").font = { name: "Times New Roman", size: 14, bold: true };
+  ws.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(2).height = 24;
+
+  ws.mergeCells("A3:F3");
+  ws.getCell("A3").value = `Năm học: ${schoolYearName}  •  Tổng sĩ số: ${activeStudents.length} trẻ (Nam: ${maleCount} | Nữ: ${femaleCount})`;
+  ws.getCell("A3").font = { name: "Times New Roman", size: 11, italic: true };
+  ws.getCell("A3").alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(3).height = 20;
+
+  const thinBorder: Partial<ExcelJSType.Borders> = {
+    top: { style: "thin" },
+    left: { style: "thin" },
+    bottom: { style: "thin" },
+    right: { style: "thin" },
+  };
+
+  // Header row (row 5)
+  const headers = ["STT", "Họ và tên bé", "Ngày sinh", "Giới tính", "Tên ở nhà", "Lưu ý"];
+  const headerRow = ws.getRow(5);
+  headerRow.height = 24;
+  headers.forEach((h, i) => {
+    const cell = headerRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: "Times New Roman", size: 11, bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+    cell.border = thinBorder;
+  });
+
+  // Data rows
+  activeStudents.forEach((st, idx) => {
+    const row = ws.getRow(6 + idx);
+    row.height = 21;
+    const genderLabel = st.gender === "nam" ? "Nam" : st.gender === "nu" ? "Nữ" : "";
+    const values = [
+      idx + 1,
+      st.fullName,
+      st.birthDate ? formatShortVnDate(st.birthDate) : "",
+      genderLabel,
+      st.nickname || "",
+      st.notes || "",
+    ];
+    values.forEach((val, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = val;
+      cell.font = { name: "Times New Roman", size: 11 };
+      cell.alignment = {
+        horizontal: i === 0 || i === 2 || i === 3 ? "center" : "left",
+        vertical: "middle",
+        wrapText: i === 5,
+      };
+      cell.border = thinBorder;
+    });
+  });
+
+  // Signature block
+  const sigRowIdx = 6 + activeStudents.length + 2;
+  ws.mergeCells(`D${sigRowIdx}:F${sigRowIdx}`);
+  ws.getCell(`D${sigRowIdx}`).value = "Giáo viên chủ nhiệm";
+  ws.getCell(`D${sigRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`D${sigRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
+
+  ws.mergeCells(`D${sigRowIdx + 3}:F${sigRowIdx + 3}`);
+  ws.getCell(`D${sigRowIdx + 3}`).value = profile.teacherName || "";
+  ws.getCell(`D${sigRowIdx + 3}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`D${sigRowIdx + 3}`).alignment = { horizontal: "center", vertical: "middle" };
+
+  const buf = await wb.xlsx.writeBuffer();
+  return new Uint8Array(buf);
+}
+
+export async function buildRosterXlsxBlob(params: {
+  students: Student[];
+  profile: ClassProfile;
+  schoolYearName: string;
+}): Promise<Blob> {
+  const bytes = await buildRosterXlsxBuffer(params);
+  return new Blob([bytes.buffer as ArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+}
+
 // === Excel Import / Auto-Detection ===
 
 export interface ParsedStudentSeed {

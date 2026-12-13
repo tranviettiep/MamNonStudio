@@ -2,21 +2,25 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   CalendarDays,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Download,
   FileSpreadsheet,
   FileText,
   Loader2,
+  Pencil,
   Plus,
   Save,
   Trash2,
   Upload,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import {
   buildAttendanceCsv,
+  buildRosterXlsxBlob,
   buildThemeAssessmentCsv,
   buildThemeAssessmentDocxBlob,
   formatShortVnDate,
@@ -354,6 +358,65 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
   const [newGender, setNewGender] = useState<StudentGender>("khac");
   const [newNickname, setNewNickname] = useState("");
   const [newNotes, setNewNotes] = useState("");
+  const [exportingRosterExcel, setExportingRosterExcel] = useState(false);
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    fullName: string;
+    birthDate: string;
+    gender: StudentGender;
+    nickname: string;
+    notes: string;
+  }>({ fullName: "", birthDate: "", gender: "khac", nickname: "", notes: "" });
+  const [savingStudentEdit, setSavingStudentEdit] = useState(false);
+
+  const startEditStudent = (st: Student) => {
+    setEditingStudentId(st.id);
+    setEditDraft({
+      fullName: st.fullName,
+      birthDate: st.birthDate || "",
+      gender: st.gender || "khac",
+      nickname: st.nickname || "",
+      notes: st.notes || "",
+    });
+  };
+
+  const handleSaveStudentEdit = async (st: Student) => {
+    if (!editDraft.fullName.trim()) return;
+    setSavingStudentEdit(true);
+    try {
+      await onSaveStudent({
+        id: st.id,
+        fullName: editDraft.fullName.trim(),
+        birthDate: editDraft.birthDate || "",
+        gender: editDraft.gender,
+        nickname: editDraft.nickname.trim(),
+        notes: editDraft.notes.trim(),
+        parentName: st.parentName,
+        parentPhone: st.parentPhone,
+        isActive: st.isActive,
+      });
+      setEditingStudentId(null);
+    } finally {
+      setSavingStudentEdit(false);
+    }
+  };
+
+  const handleExportRosterXlsx = async () => {
+    setExportingRosterExcel(true);
+    try {
+      const blob = await buildRosterXlsxBlob({
+        students: activeStudents,
+        profile,
+        schoolYearName: schoolYear?.name || profile.schoolYear || "2026 - 2027",
+      });
+      downloadBlob(
+        blob,
+        `DanhSachLop_${sanitizeVietnameseFileName(profile.className || "Lop")}.xlsx`,
+      );
+    } finally {
+      setExportingRosterExcel(false);
+    }
+  };
   const [importingRosterExcel, setImportingRosterExcel] = useState(false);
   const [rosterImportError, setRosterImportError] = useState<string | null>(null);
   const rosterFileInputRef = useRef<HTMLInputElement>(null);
@@ -722,17 +785,19 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 <strong className="text-amber-700">Đang rèn</strong> →{" "}
                 <strong className="text-rose-700">Cần hỗ trợ</strong>
               </div>
-              <table className="w-full text-xs">
+              <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70">
-                    <th className="text-left p-3 font-bold text-slate-700 w-52">Họ và tên trẻ</th>
+                  <tr className="border-b border-slate-200 bg-slate-50">
+                    <th className="sticky left-0 z-10 bg-slate-50 text-left px-3.5 py-3 font-bold text-slate-700 min-w-[215px] whitespace-nowrap border-r border-slate-200">
+                      Họ và tên trẻ
+                    </th>
                     {themeGoals.map((g, idx) => (
                       <th
                         key={g.id}
-                        className="p-2.5 text-center font-bold text-slate-700 min-w-[110px]"
+                        className="p-2.5 text-center font-bold text-slate-700 min-w-[115px]"
                         title={`${g.domain}: ${g.objective}`}
                       >
-                        <div>{g.mtCode.trim() || `MT ${idx + 1}`}</div>
+                        <div className="whitespace-nowrap">{g.mtCode.trim() || `MT ${idx + 1}`}</div>
                         <div className="text-[10px] font-normal text-slate-400 truncate max-w-[120px] mx-auto">
                           {g.domain}
                         </div>
@@ -742,8 +807,8 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {activeStudents.map((st, idx) => (
-                    <tr key={st.id} className="hover:bg-slate-50/60">
-                      <td className="p-3 font-semibold text-slate-800">
+                    <tr key={st.id} className="group hover:bg-slate-50/60">
+                      <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap border-r border-slate-100">
                         {idx + 1}. {st.fullName}
                       </td>
                       {themeGoals.map((g) => {
@@ -762,7 +827,7 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                             <button
                               type="button"
                               onClick={() => void cycleThemeRating(st, g)}
-                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${badge.cls}`}
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${badge.cls}`}
                             >
                               {badge.label}
                             </button>
@@ -921,6 +986,19 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={exportingRosterExcel || activeStudents.length === 0}
+                  onClick={() => void handleExportRosterXlsx()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold shadow-xs cursor-pointer"
+                >
+                  {exportingRosterExcel ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <FileSpreadsheet size={13} />
+                  )}
+                  Xuất Excel (.xlsx)
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowBulkBox((v) => !v)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 font-semibold cursor-pointer"
                 >
@@ -1019,51 +1097,184 @@ export const ClassroomHub: React.FC<ClassroomHubProps> = ({
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 text-xs">
+          <div className="bg-white rounded-2xl border border-slate-200/90 overflow-x-auto text-xs">
             {activeStudents.length === 0 ? (
               <div className="p-8 text-center text-slate-400">
                 Chưa có học sinh nào. Hãy bấm <strong>Nhập từ Excel (.xlsx)</strong> hoặc dán nhanh danh sách lớp ở khung phía trên!
               </div>
             ) : (
-              activeStudents.map((st, idx) => (
-                <div key={st.id} className="p-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-6 h-6 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
-                        <span>{st.fullName}</span>
-                        {st.nickname && (
-                          <span className="font-normal text-slate-400">({st.nickname})</span>
-                        )}
-                        {st.gender !== "khac" && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                            {st.gender === "nam" ? "Nam" : "Nữ"}
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                    <th className="px-3 py-2.5 text-center font-bold w-12">STT</th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[190px] whitespace-nowrap">
+                      Họ và tên bé
+                    </th>
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[120px] whitespace-nowrap">
+                      Ngày sinh
+                    </th>
+                    <th className="px-3 py-2.5 text-center font-bold min-w-[95px] whitespace-nowrap">
+                      Giới tính
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[130px] whitespace-nowrap">
+                      Tên ở nhà
+                    </th>
+                    <th className="px-3 py-2.5 text-left font-bold min-w-[180px]">Lưu ý</th>
+                    <th className="px-3 py-2.5 text-center font-bold w-24 whitespace-nowrap">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeStudents.map((st, idx) => {
+                    const isEditing = editingStudentId === st.id;
+                    return (
+                      <tr key={st.id} className="hover:bg-slate-50/70">
+                        <td className="px-3 py-2 text-center">
+                          <span className="inline-flex w-6 h-6 rounded-full bg-orange-100 text-orange-700 font-bold items-center justify-center">
+                            {idx + 1}
                           </span>
-                        )}
-                        {st.birthDate && (
-                          <span className="text-[11px] font-normal text-slate-500">
-                            • {formatShortVnDate(st.birthDate)}
-                          </span>
-                        )}
-                      </div>
-                      {st.notes && <div className="text-[11px] text-amber-700">{st.notes}</div>}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Xóa bé "${st.fullName}" khỏi danh sách lớp?`)) {
-                        void onDeleteStudent(st.id);
-                      }
-                    }}
-                    className="p-1.5 text-slate-300 hover:text-red-500 cursor-pointer"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))
+                        </td>
+                        <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.fullName}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, fullName: e.target.value }))
+                              }
+                              className="w-full min-w-[160px] px-2.5 py-1 rounded-lg border border-orange-300 bg-white outline-none"
+                            />
+                          ) : (
+                            st.fullName
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-center text-slate-600 whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="date"
+                              value={editDraft.birthDate}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, birthDate: e.target.value }))
+                              }
+                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : st.birthDate ? (
+                            formatShortVnDate(st.birthDate)
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                          {isEditing ? (
+                            <select
+                              value={editDraft.gender}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({
+                                  ...p,
+                                  gender: e.target.value as StudentGender,
+                                }))
+                              }
+                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            >
+                              <option value="khac">—</option>
+                              <option value="nam">Nam</option>
+                              <option value="nu">Nữ</option>
+                            </select>
+                          ) : st.gender === "nam" ? (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold">
+                              Nam
+                            </span>
+                          ) : st.gender === "nu" ? (
+                            <span className="px-2 py-0.5 rounded-md bg-pink-50 text-pink-700 font-semibold">
+                              Nữ
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.nickname}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, nickname: e.target.value }))
+                              }
+                              placeholder="Tên ở nhà"
+                              className="w-full min-w-[110px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white outline-none"
+                            />
+                          ) : (
+                            st.nickname || <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-amber-700">
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              value={editDraft.notes}
+                              onChange={(e) =>
+                                setEditDraft((p) => ({ ...p, notes: e.target.value }))
+                              }
+                              placeholder="Lưu ý..."
+                              className="w-full min-w-[150px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none"
+                            />
+                          ) : (
+                            st.notes || <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-center whitespace-nowrap">
+                          {isEditing ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={savingStudentEdit || !editDraft.fullName.trim()}
+                                onClick={() => void handleSaveStudentEdit(st)}
+                                title="Lưu"
+                                className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white cursor-pointer"
+                              >
+                                <Check size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingStudentEdit}
+                                onClick={() => setEditingStudentId(null)}
+                                title="Hủy"
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => startEditStudent(st)}
+                                title="Chỉnh sửa thông tin bé"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-orange-600 hover:bg-orange-50 cursor-pointer"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`Xóa bé "${st.fullName}" khỏi danh sách lớp?`)) {
+                                    void onDeleteStudent(st.id);
+                                  }
+                                }}
+                                title="Xóa khỏi lớp"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
