@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import {
   buildHealthCheckXlsxBlob,
+  calculateAgeMonths,
+  calculateCompletedAgeMonths,
   classifyChildGrowthWho,
   formatShortVnDate,
   parseClassroomExcelBuffer,
@@ -738,6 +740,13 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = ({
                   <th rowSpan={2} className="px-2 py-2 border-r border-slate-200 text-center">
                     Ngày sinh
                   </th>
+                  <th
+                    rowSpan={2}
+                    title={`Số tháng tuổi tròn tính đến ngày cân đo ${formatShortVnDate(currentRound.checkDate)}`}
+                    className="px-2 py-2 border-r border-slate-200 text-center whitespace-nowrap"
+                  >
+                    Tháng tuổi
+                  </th>
                   <th rowSpan={2} className="px-2 py-2 border-r border-slate-200 text-center">
                     Giới tính
                   </th>
@@ -801,6 +810,11 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = ({
                     note: "",
                   };
                   const prev = prevMeasByStudent.get(st.id);
+                  const completedAgeMonths = calculateCompletedAgeMonths(
+                    st.birthDate,
+                    currentRound.checkDate,
+                  );
+                  const exactAgeMonths = calculateAgeMonths(st.birthDate, currentRound.checkDate);
                   const curW = parsePositiveNum(row.weightText);
                   const curH = parsePositiveNum(row.heightText);
                   const dW =
@@ -831,6 +845,16 @@ export const HealthCheckPanel: React.FC<HealthCheckPanelProps> = ({
                       </td>
                       <td className="px-2 py-1.5 border-r border-slate-100 text-center text-slate-600 whitespace-nowrap">
                         {formatShortVnDate(st.birthDate) || "—"}
+                      </td>
+                      <td
+                        title={
+                          completedAgeMonths !== null
+                            ? `Chính xác: ${exactAgeMonths ?? completedAgeMonths} tháng (tính đến ${formatShortVnDate(currentRound.checkDate)})`
+                            : "Chưa có ngày sinh — WHO tạm ước lượng mốc 60 tháng"
+                        }
+                        className="px-2 py-1.5 border-r border-slate-100 text-center text-slate-700 font-medium whitespace-nowrap"
+                      >
+                        {completedAgeMonths !== null ? `${completedAgeMonths} tháng` : "—"}
                       </td>
                       <td className="px-2 py-1.5 border-r border-slate-100 text-center text-slate-600">
                         {st.gender === "nam" ? "Nam" : st.gender === "nu" ? "Nữ" : "—"}

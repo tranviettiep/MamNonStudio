@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
 import {
   buildHealthCheckXlsxBuffer,
   buildMonthlyAttendanceXlsxBuffer,
@@ -7,7 +8,7 @@ import {
   parseClassroomExcelBuffer,
   summarizeHealthRound,
 } from "../classroom-excel.js";
-import { classifyChildGrowthWho } from "../who-growth.js";
+import { calculateCompletedAgeMonths, classifyChildGrowthWho } from "../who-growth.js";
 import {
   DEFAULT_CLASS_PROFILE,
   type AttendanceRecord,
@@ -90,6 +91,16 @@ describe("who-growth (Chuẩn WHO 2006/2007 khớp dữ liệu đối chiếu 5A
     expect(uyen.weightStatus).toBe("normal");
     expect(uyen.heightStatus).toBe("normal");
     expect(uyen.bmiStatus).toBe("normal");
+  });
+
+  it("tính đúng số tháng tuổi tròn (completed months) theo ngày cân đo", () => {
+    expect(calculateCompletedAgeMonths("2021-03-19", "2026-09-20")).toBe(66);
+    expect(calculateCompletedAgeMonths("2021-08-08", "2026-09-20")).toBe(61);
+    expect(calculateCompletedAgeMonths("2021-09-20", "2026-09-20")).toBe(60);
+    expect(calculateCompletedAgeMonths("2021-09-21", "2026-09-20")).toBe(59);
+    expect(calculateCompletedAgeMonths("2021-10-28", "2026-09-20")).toBe(58);
+    expect(calculateCompletedAgeMonths("2027-01-01", "2026-09-20")).toBeNull();
+    expect(calculateCompletedAgeMonths("", "2026-09-20")).toBeNull();
   });
 });
 
@@ -247,6 +258,14 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
       schoolYearName: "2026-2027",
     });
 
+    // Kiểm tra cột Tháng tuổi trong file Excel xuất ra
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+    const ws = wb.worksheets[0];
+    expect(ws.getCell("D8").value).toBe("Tháng tuổi");
+    expect(ws.getCell("D11").value).toBe(66);
+    expect(ws.getCell("D12").value).toBe(61);
+
     const parsed = await parseClassroomExcelBuffer(buf);
     expect(parsed.kind).toBe("health_check");
     if (parsed.kind === "health_check") {
@@ -268,6 +287,44 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         bmiStatus: "overweight",
       });
       expect(parsed.measurements[1]).toMatchObject({
+        fullName: "Nguyễn Đức Duy",
+        weightKg: 14,
+        heightCm: 97,
+        weightStatus: "underweight",
+        heightStatus: "stunted",
+        bmiStatus: "normal",
+      });
+    }
+  });
+
+  it("nhập được cả file Excel cân đo mẫu cũ 12 cột (không có cột Tháng tuổi)", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("5A4 LẦN 1");
+    ws.getCell("A5").value = "KẾT QUẢ CÂN ĐO SỨC KHỎE THÁNG 9/2026";
+    ws.getRow(10).values = [
+      "STT",
+      "Họ và tên",
+      "Ngày sinh",
+      "Giới tính",
+      "Nặng (kg)",
+      "Bình thường",
+      "SDDTNC",
+      "Cao (cm)",
+      "Bình thường",
+      "SDDTTC",
+      "Thừa cân",
+      "Béo phì",
+    ];
+    ws.getRow(11).values = [1, "Nguyễn Đức Duy", "08/08/2021", "Nam", 14, "", "x", 97, "", "x", "", ""];
+    const rawBuf = await wb.xlsx.writeBuffer();
+
+    const parsed = await parseClassroomExcelBuffer(new Uint8Array(rawBuf));
+    expect(parsed.kind).toBe("health_check");
+    if (parsed.kind === "health_check") {
+      expect(parsed.students).toEqual([
+        { fullName: "Nguyễn Đức Duy", birthDate: "2021-08-08", gender: "nam" },
+      ]);
+      expect(parsed.measurements[0]).toMatchObject({
         fullName: "Nguyễn Đức Duy",
         weightKg: 14,
         heightCm: 97,

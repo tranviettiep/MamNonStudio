@@ -12,6 +12,7 @@ import {
   type StudentGender,
   type WeightStatus,
 } from "./types.js";
+import { calculateCompletedAgeMonths } from "./who-growth.js";
 
 async function loadExcelJs(): Promise<typeof ExcelJSType> {
   const mod = (await import("exceljs")) as { default?: typeof ExcelJSType } & typeof ExcelJSType;
@@ -456,7 +457,7 @@ export async function buildHealthCheckXlsxBuffer(params: {
     },
   });
 
-  const widths = [5.5, 24, 13, 9, 9.5, 11, 9.5, 9.5, 11, 9.5, 10, 9.5];
+  const widths = [5.5, 24, 12.5, 9.5, 8.5, 9.5, 11, 9.5, 9.5, 11, 9.5, 10, 9.5];
   widths.forEach((w, idx) => {
     ws.getColumn(idx + 1).width = w;
   });
@@ -475,14 +476,14 @@ export async function buildHealthCheckXlsxBuffer(params: {
   // Rows 5-6: Main Title & Subtitle
   const [cy, cm, cd] = round.checkDate.split("-");
   const defaultTitle = `KẾT QUẢ CÂN ĐO SỨC KHỎE THÁNG ${Number(cm)}/${cy}`;
-  ws.mergeCells("A5:L5");
+  ws.mergeCells("A5:M5");
   ws.getCell("A5").value = (round.title || defaultTitle).toUpperCase();
   ws.getCell("A5").font = { name: "Times New Roman", size: 14, bold: true };
   ws.getCell("A5").alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(5).height = 24;
 
   const campusPart = round.campusName ? ` - ${round.campusName}` : "";
-  ws.mergeCells("A6:L6");
+  ws.mergeCells("A6:M6");
   ws.getCell("A6").value = `Lớp ${profile.className}${campusPart} - Năm học ${schoolYearName}`;
   ws.getCell("A6").font = { name: "Times New Roman", size: 12, bold: true, italic: true };
   ws.getCell("A6").alignment = { horizontal: "center", vertical: "middle" };
@@ -493,36 +494,38 @@ export async function buildHealthCheckXlsxBuffer(params: {
   ws.mergeCells("B8:B10");
   ws.mergeCells("C8:C10");
   ws.mergeCells("D8:D10");
-  ws.mergeCells("E8:G8");
-  ws.mergeCells("E9:E10");
-  ws.mergeCells("F9:G9");
-  ws.mergeCells("H8:J8");
-  ws.mergeCells("H9:H10");
-  ws.mergeCells("I9:J9");
-  ws.mergeCells("K8:L9");
+  ws.mergeCells("E8:E10");
+  ws.mergeCells("F8:H8");
+  ws.mergeCells("F9:F10");
+  ws.mergeCells("G9:H9");
+  ws.mergeCells("I8:K8");
+  ws.mergeCells("I9:I10");
+  ws.mergeCells("J9:K9");
+  ws.mergeCells("L8:M9");
 
   ws.getCell("A8").value = "STT";
   ws.getCell("B8").value = "Họ và tên";
   ws.getCell("C8").value = "Ngày sinh";
-  ws.getCell("D8").value = "Giới tính";
-  ws.getCell("E8").value = "Cân nặng";
-  ws.getCell("E9").value = "Nặng (kg)";
-  ws.getCell("F9").value = "Kết quả";
-  ws.getCell("F10").value = "Bình thường";
-  ws.getCell("G10").value = "SDDTNC";
-  ws.getCell("H8").value = "Chiều cao";
-  ws.getCell("H9").value = "Cao (cm)";
-  ws.getCell("I9").value = "Kết quả";
-  ws.getCell("I10").value = "Bình thường";
-  ws.getCell("J10").value = "SDDTTC";
-  ws.getCell("K8").value = "Thừa cân/ Béo phì";
-  ws.getCell("K10").value = "Thừa cân";
-  ws.getCell("L10").value = "Béo phì";
+  ws.getCell("D8").value = "Tháng tuổi";
+  ws.getCell("E8").value = "Giới tính";
+  ws.getCell("F8").value = "Cân nặng";
+  ws.getCell("F9").value = "Nặng (kg)";
+  ws.getCell("G9").value = "Kết quả";
+  ws.getCell("G10").value = "Bình thường";
+  ws.getCell("H10").value = "SDDTNC";
+  ws.getCell("I8").value = "Chiều cao";
+  ws.getCell("I9").value = "Cao (cm)";
+  ws.getCell("J9").value = "Kết quả";
+  ws.getCell("J10").value = "Bình thường";
+  ws.getCell("K10").value = "SDDTTC";
+  ws.getCell("L8").value = "Thừa cân/ Béo phì";
+  ws.getCell("L10").value = "Thừa cân";
+  ws.getCell("M10").value = "Béo phì";
 
   for (const rIdx of [8, 9, 10]) {
     const row = ws.getRow(rIdx);
     row.height = rIdx === 10 ? 24 : 20;
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       const cell = row.getCell(c);
       cell.font = { name: "Times New Roman", size: 11, bold: true };
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -541,24 +544,26 @@ export async function buildHealthCheckXlsxBuffer(params: {
     const row = ws.getRow(rIdx);
     row.height = 20;
     const m = measByStudent.get(st.id);
+    const ageMonths = calculateCompletedAgeMonths(st.birthDate, round.checkDate);
 
     row.getCell(1).value = idx + 1;
     row.getCell(2).value = st.fullName;
     row.getCell(3).value = formatShortVnDate(st.birthDate);
-    row.getCell(4).value = st.gender === "nam" ? "Nam" : st.gender === "nu" ? "Nữ" : "";
+    if (ageMonths !== null) row.getCell(4).value = ageMonths;
+    row.getCell(5).value = st.gender === "nam" ? "Nam" : st.gender === "nu" ? "Nữ" : "";
 
     if (m) {
-      if (typeof m.weightKg === "number" && m.weightKg > 0) row.getCell(5).value = m.weightKg;
-      if (m.weightStatus === "normal") row.getCell(6).value = "x";
-      if (m.weightStatus === "underweight") row.getCell(7).value = "x";
-      if (typeof m.heightCm === "number" && m.heightCm > 0) row.getCell(8).value = m.heightCm;
-      if (m.heightStatus === "normal") row.getCell(9).value = "x";
-      if (m.heightStatus === "stunted") row.getCell(10).value = "x";
-      if (m.bmiStatus === "overweight") row.getCell(11).value = "x";
-      if (m.bmiStatus === "obese") row.getCell(12).value = "x";
+      if (typeof m.weightKg === "number" && m.weightKg > 0) row.getCell(6).value = m.weightKg;
+      if (m.weightStatus === "normal") row.getCell(7).value = "x";
+      if (m.weightStatus === "underweight") row.getCell(8).value = "x";
+      if (typeof m.heightCm === "number" && m.heightCm > 0) row.getCell(9).value = m.heightCm;
+      if (m.heightStatus === "normal") row.getCell(10).value = "x";
+      if (m.heightStatus === "stunted") row.getCell(11).value = "x";
+      if (m.bmiStatus === "overweight") row.getCell(12).value = "x";
+      if (m.bmiStatus === "obese") row.getCell(13).value = "x";
     }
 
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       const cell = row.getCell(c);
       cell.font = { name: "Times New Roman", size: 11 };
       cell.alignment = {
@@ -576,18 +581,18 @@ export async function buildHealthCheckXlsxBuffer(params: {
   const countRowIdx = lastStudentRow + 1;
   const pctRowIdx = lastStudentRow + 2;
 
-  ws.mergeCells(`A${countRowIdx}:D${countRowIdx}`);
+  ws.mergeCells(`A${countRowIdx}:E${countRowIdx}`);
   ws.getCell(`A${countRowIdx}`).value = `Tổng số (đã cân đo: ${summary.measuredCount}/${summary.totalActive})`;
-  ws.mergeCells(`A${pctRowIdx}:D${pctRowIdx}`);
+  ws.mergeCells(`A${pctRowIdx}:E${pctRowIdx}`);
   ws.getCell(`A${pctRowIdx}`).value = "Tỷ lệ (%)";
 
   const statusCols: Array<{ col: number; letter: string; count: number; pct: number }> = [
-    { col: 6, letter: "F", count: summary.weightNormal, pct: summary.pct.weightNormal },
-    { col: 7, letter: "G", count: summary.underweight, pct: summary.pct.underweight },
-    { col: 9, letter: "I", count: summary.heightNormal, pct: summary.pct.heightNormal },
-    { col: 10, letter: "J", count: summary.stunted, pct: summary.pct.stunted },
-    { col: 11, letter: "K", count: summary.overweight, pct: summary.pct.overweight },
-    { col: 12, letter: "L", count: summary.obese, pct: summary.pct.obese },
+    { col: 7, letter: "G", count: summary.weightNormal, pct: summary.pct.weightNormal },
+    { col: 8, letter: "H", count: summary.underweight, pct: summary.pct.underweight },
+    { col: 10, letter: "J", count: summary.heightNormal, pct: summary.pct.heightNormal },
+    { col: 11, letter: "K", count: summary.stunted, pct: summary.pct.stunted },
+    { col: 12, letter: "L", count: summary.overweight, pct: summary.pct.overweight },
+    { col: 13, letter: "M", count: summary.obese, pct: summary.pct.obese },
   ];
 
   for (const item of statusCols) {
@@ -601,7 +606,7 @@ export async function buildHealthCheckXlsxBuffer(params: {
   for (const rIdx of [countRowIdx, pctRowIdx]) {
     const row = ws.getRow(rIdx);
     row.height = 20;
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       const cell = row.getCell(c);
       cell.font = { name: "Times New Roman", size: 11, bold: true };
       cell.alignment = { horizontal: "center", vertical: "middle" };
@@ -616,30 +621,30 @@ export async function buildHealthCheckXlsxBuffer(params: {
 
   const loc = round.locationName || "";
   const datePrefix = loc ? `${loc}, ngày` : "Ngày";
-  ws.mergeCells(`D${dateRowIdx}:L${dateRowIdx}`);
-  ws.getCell(`D${dateRowIdx}`).value = `${datePrefix} ${Number(cd)} tháng ${Number(cm)} năm ${cy}`;
-  ws.getCell(`D${dateRowIdx}`).font = { name: "Times New Roman", size: 11, italic: true };
-  ws.getCell(`D${dateRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
+  ws.mergeCells(`E${dateRowIdx}:M${dateRowIdx}`);
+  ws.getCell(`E${dateRowIdx}`).value = `${datePrefix} ${Number(cd)} tháng ${Number(cm)} năm ${cy}`;
+  ws.getCell(`E${dateRowIdx}`).font = { name: "Times New Roman", size: 11, italic: true };
+  ws.getCell(`E${dateRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
-  ws.mergeCells(`A${sigHeaderRowIdx}:C${sigHeaderRowIdx}`);
+  ws.mergeCells(`A${sigHeaderRowIdx}:D${sigHeaderRowIdx}`);
   ws.getCell(`A${sigHeaderRowIdx}`).value = "Hiệu trưởng";
   ws.getCell(`A${sigHeaderRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
   ws.getCell(`A${sigHeaderRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
-  ws.mergeCells(`D${sigHeaderRowIdx}:L${sigHeaderRowIdx}`);
-  ws.getCell(`D${sigHeaderRowIdx}`).value = "Giáo viên chủ nhiệm";
-  ws.getCell(`D${sigHeaderRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
-  ws.getCell(`D${sigHeaderRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
+  ws.mergeCells(`E${sigHeaderRowIdx}:M${sigHeaderRowIdx}`);
+  ws.getCell(`E${sigHeaderRowIdx}`).value = "Giáo viên chủ nhiệm";
+  ws.getCell(`E${sigHeaderRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`E${sigHeaderRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
-  ws.mergeCells(`A${sigNameRowIdx}:C${sigNameRowIdx}`);
+  ws.mergeCells(`A${sigNameRowIdx}:D${sigNameRowIdx}`);
   ws.getCell(`A${sigNameRowIdx}`).value = round.principalName || "";
   ws.getCell(`A${sigNameRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
   ws.getCell(`A${sigNameRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
-  ws.mergeCells(`D${sigNameRowIdx}:L${sigNameRowIdx}`);
-  ws.getCell(`D${sigNameRowIdx}`).value = profile.teacherName || "";
-  ws.getCell(`D${sigNameRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
-  ws.getCell(`D${sigNameRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
+  ws.mergeCells(`E${sigNameRowIdx}:M${sigNameRowIdx}`);
+  ws.getCell(`E${sigNameRowIdx}`).value = profile.teacherName || "";
+  ws.getCell(`E${sigNameRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
+  ws.getCell(`E${sigNameRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
   const buf = await wb.xlsx.writeBuffer();
   return new Uint8Array(buf);
@@ -978,6 +983,73 @@ export async function parseClassroomExcelBuffer(
   );
 }
 
+function detectHealthColumns(ws: ExcelJSType.Worksheet, lastHeaderRow: number) {
+  const maxCol = Math.min(Math.max(ws.columnCount, 13), 20);
+  const startHdr = Math.max(1, lastHeaderRow - 2);
+
+  let birthDate = 0;
+  let gender = 0;
+  let weight = 0;
+  let weightNormal = 0;
+  let weightUnder = 0;
+  let height = 0;
+  let heightNormal = 0;
+  let heightStunted = 0;
+  let overweight = 0;
+  let obese = 0;
+  let hasAgeCol = false;
+
+  for (let c = 1; c <= maxCol; c++) {
+    const leaf = cellToText(ws.getRow(lastHeaderRow).getCell(c).value).toLowerCase();
+    const stacked: string[] = [];
+    for (let r = startHdr; r <= lastHeaderRow; r++) {
+      const t = cellToText(ws.getRow(r).getCell(c).value).toLowerCase();
+      if (t) stacked.push(t);
+    }
+    const combined = stacked.join(" ");
+
+    if (!birthDate && combined.includes("ngày sinh")) {
+      birthDate = c;
+    } else if (combined.includes("tháng tuổi") || combined.includes("số tháng")) {
+      hasAgeCol = true;
+    } else if (!gender && combined.includes("giới tính")) {
+      gender = c;
+    } else if (!weight && (leaf.includes("nặng") || leaf.includes("kg"))) {
+      weight = c;
+    } else if (!weightUnder && (leaf.includes("sddtnc") || leaf.includes("nhẹ cân"))) {
+      weightUnder = c;
+    } else if (!height && (leaf.includes("cao") || leaf.includes("cm"))) {
+      height = c;
+    } else if (!heightStunted && (leaf.includes("sddttc") || leaf.includes("thấp còi"))) {
+      heightStunted = c;
+    } else if (!overweight && leaf.includes("thừa cân") && !leaf.includes("béo phì")) {
+      overweight = c;
+    } else if (!obese && leaf.includes("béo phì") && !leaf.includes("thừa cân")) {
+      obese = c;
+    } else if (leaf.includes("bình thường")) {
+      if (!weightNormal && (!height || c < height)) {
+        weightNormal = c;
+      } else if (!heightNormal) {
+        heightNormal = c;
+      }
+    }
+  }
+
+  const offset = hasAgeCol ? 1 : 0;
+  return {
+    birthDate: birthDate || 3,
+    gender: gender || 4 + offset,
+    weight: weight || 5 + offset,
+    weightNormal: weightNormal || (weight ? weight + 1 : 6 + offset),
+    weightUnder: weightUnder || (weight ? weight + 2 : 7 + offset),
+    height: height || (weight ? weight + 3 : 8 + offset),
+    heightNormal: heightNormal || (height ? height + 1 : 9 + offset),
+    heightStunted: heightStunted || (height ? height + 2 : 10 + offset),
+    overweight: overweight || (height ? height + 3 : 11 + offset),
+    obese: obese || (height ? height + 4 : 12 + offset),
+  };
+}
+
 function parseHealthCheckWorksheet(
   ws: ExcelJSType.Worksheet,
   lastHeaderRow: number,
@@ -989,6 +1061,8 @@ function parseHealthCheckWorksheet(
   let principalName = "";
   let checkDate = new Date().toISOString().slice(0, 10);
   let roundNumber = 1;
+
+  const cols = detectHealthColumns(ws, lastHeaderRow);
 
   const sheetRoundMatch = ws.name.match(/lần\s*(\d+)/i);
   if (sheetRoundMatch) roundNumber = Number(sheetRoundMatch[1]) || 1;
@@ -1042,16 +1116,16 @@ function parseHealthCheckWorksheet(
     emptyStreak = 0;
     lastDataRow = r;
 
-    const birthDate = parseVnDateToIso(row.getCell(3).value);
-    const gender = parseGender(cellToText(row.getCell(4).value));
-    const weightKg = cellToNumber(row.getCell(5).value);
-    const wNormal = isMarkedX(row.getCell(6).value);
-    const wUnder = isMarkedX(row.getCell(7).value);
-    const heightCm = cellToNumber(row.getCell(8).value);
-    const hNormal = isMarkedX(row.getCell(9).value);
-    const hStunted = isMarkedX(row.getCell(10).value);
-    const bmiOver = isMarkedX(row.getCell(11).value);
-    const bmiObese = isMarkedX(row.getCell(12).value);
+    const birthDate = parseVnDateToIso(row.getCell(cols.birthDate).value);
+    const gender = parseGender(cellToText(row.getCell(cols.gender).value));
+    const weightKg = cellToNumber(row.getCell(cols.weight).value);
+    const wNormal = isMarkedX(row.getCell(cols.weightNormal).value);
+    const wUnder = isMarkedX(row.getCell(cols.weightUnder).value);
+    const heightCm = cellToNumber(row.getCell(cols.height).value);
+    const hNormal = isMarkedX(row.getCell(cols.heightNormal).value);
+    const hStunted = isMarkedX(row.getCell(cols.heightStunted).value);
+    const bmiOver = isMarkedX(row.getCell(cols.overweight).value);
+    const bmiObese = isMarkedX(row.getCell(cols.obese).value);
 
     const bmiStatus: BmiStatus = bmiObese ? "obese" : bmiOver ? "overweight" : "normal";
     const weightStatus: WeightStatus = wUnder
@@ -1076,10 +1150,11 @@ function parseHealthCheckWorksheet(
 
   // Scan footer rows after lastDataRow for exact checkDate, locationName, principalName
   const footerLimit = Math.min(ws.rowCount, lastDataRow + 15);
+  const footerMaxCol = Math.min(Math.max(13, ws.columnCount), 20);
   let foundPrincipalRow = -1;
   for (let r = lastDataRow + 1; r <= footerLimit; r++) {
     const row = ws.getRow(r);
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= footerMaxCol; c++) {
       const t = cellToText(row.getCell(c).value);
       if (!t) continue;
       const dateMatch = t.match(/^(.*?)[,\s]+ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i);

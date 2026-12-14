@@ -88,6 +88,25 @@ export function calculateAgeMonths(birthDateIso?: string, checkDateIso?: string)
   return Number(((checkMs - birthMs) / (1000 * 60 * 60 * 24 * 30.4375)).toFixed(1));
 }
 
+/**
+ * Tính số tháng tuổi tròn (completed months, tương đương DATEDIF(birthDate, checkDate, "M"))
+ * dùng để hiển thị cột "Tháng tuổi" trên sổ cân đo sức khỏe mầm non.
+ */
+export function calculateCompletedAgeMonths(
+  birthDateIso?: string,
+  checkDateIso?: string,
+): number | null {
+  if (!birthDateIso || !checkDateIso) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDateIso) || !/^\d{4}-\d{2}-\d{2}$/.test(checkDateIso)) {
+    return null;
+  }
+  const [by, bm, bd] = birthDateIso.split("-").map(Number);
+  const [cy, cm, cd] = checkDateIso.split("-").map(Number);
+  if (Date.UTC(cy, cm - 1, cd) < Date.UTC(by, bm - 1, bd)) return null;
+  const months = (cy - by) * 12 + (cm - bm) - (cd < bd ? 1 : 0);
+  return months >= 0 ? months : null;
+}
+
 export interface WhoClassificationResult {
   ageMonths: number | null;
   bmi: number | null;
