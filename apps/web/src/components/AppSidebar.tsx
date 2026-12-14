@@ -30,7 +30,8 @@ import type {
 } from "@mamnonstudio/shared";
 import { AcademicYearSidebar, type SelectionTarget } from "./AcademicYearSidebar";
 
-export type ModuleSection = "notebook" | "media" | "classroom";
+export type ModuleSection = "notebook" | "media" | "classroom" | "settings";
+type AccordionSection = Exclude<ModuleSection, "settings">;
 export type MediaFilter = "all" | TeachingAssetType;
 export type ClassroomTab = "attendance" | "monthly" | "health" | "assessments" | "roster";
 
@@ -89,11 +90,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onOpenSettings,
   onSignOut,
 }) => {
-  const [expandedSection, setExpandedSection] = useState<ModuleSection | null>(section);
+  const [expandedSection, setExpandedSection] = useState<AccordionSection | null>(
+    section === "settings" ? null : section,
+  );
 
   // Tự mở nhóm tương ứng khi chuyển phân hệ từ bên ngoài (Bottom Nav / icon rail)
   useEffect(() => {
-    setExpandedSection(section);
+    if (section !== "settings") {
+      setExpandedSection(section);
+    }
   }, [section]);
 
   const mediaCounts = {
@@ -106,7 +111,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
   if (collapsed && !onCloseDrawer) {
     const iconItems: Array<{
-      id: ModuleSection;
+      id: AccordionSection;
       label: string;
       Icon: typeof BookOpen;
     }> = [
@@ -154,7 +159,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             type="button"
             onClick={onOpenSettings}
             title="Cài đặt chung (Lớp & Năm học)"
-            className="w-10 h-10 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 flex items-center justify-center cursor-pointer"
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
+              section === "settings"
+                ? "bg-orange-500 text-white shadow-xs"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            }`}
           >
             <Settings size={17} />
           </button>
@@ -176,7 +185,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     if (onCloseDrawer) onCloseDrawer();
   };
 
-  const handleHeaderClick = (id: ModuleSection) => {
+  const handleHeaderClick = (id: AccordionSection) => {
     if (section === id) {
       // Đang ở mục này -> đóng/mở danh sách con khi bấm vào tiêu đề hoặc mũi tên
       setExpandedSection((prev) => (prev === id ? null : id));
@@ -187,7 +196,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   };
 
   const renderSectionHeader = (
-    id: ModuleSection,
+    id: AccordionSection,
     label: string,
     Icon: typeof BookOpen,
     badge?: string | number,
@@ -304,7 +313,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 ["uploaded_file", "Tệp tải lên", FileText, mediaCounts.uploaded_file],
               ] as const
             ).map(([id, label, Icon, count]) => {
-              const active = mediaFilter === id;
+              const active = section === "media" && mediaFilter === id;
               return (
                 <button
                   key={id}
@@ -346,7 +355,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 ["roster", `Danh sách lớp (${activeStudentCount})`, Users],
               ] as const
             ).map(([id, label, Icon]) => {
-              const active = classroomTab === id;
+              const active = section === "classroom" && classroomTab === id;
               return (
                 <button
                   key={id}
@@ -375,14 +384,24 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         <button
           type="button"
           onClick={() => handleSelectSubAndMaybeClose(onOpenSettings)}
-          className="w-full px-3 py-2 rounded-xl bg-white hover:bg-orange-50/70 border border-slate-200/90 hover:border-orange-200 text-xs font-semibold text-slate-700 hover:text-orange-700 flex items-center justify-between gap-2 transition cursor-pointer"
+          className={`w-full px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+            section === "settings"
+              ? "bg-orange-50 border-orange-300 text-orange-700 font-bold shadow-xs"
+              : "bg-white hover:bg-orange-50/70 border-slate-200/90 hover:border-orange-200 text-slate-700 hover:text-orange-700 font-semibold"
+          }`}
           title="Cài đặt thông tin lớp, giáo viên & lịch năm học 35 tuần"
         >
           <span className="flex items-center gap-2 min-w-0">
-            <Settings size={14} className="text-slate-500 shrink-0" />
+            <Settings
+              size={14}
+              className={section === "settings" ? "text-orange-500 shrink-0" : "text-slate-500 shrink-0"}
+            />
             <span className="truncate">Cài đặt chung & Năm học</span>
           </span>
-          <ChevronRight size={13} className="text-slate-400 shrink-0" />
+          <ChevronRight
+            size={13}
+            className={section === "settings" ? "text-orange-500 shrink-0" : "text-slate-400 shrink-0"}
+          />
         </button>
 
         <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2">

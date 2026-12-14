@@ -42,7 +42,7 @@ import { CreateThemeModal } from "./components/CreateThemeModal";
 import { DayDetailPanel } from "./components/DayDetailPanel";
 import { InstallPwaModal } from "./components/InstallPwaModal";
 import { LessonDetailPanel } from "./components/LessonDetailPanel";
-import { SchoolYearModal } from "./components/SchoolYearModal";
+import { SchoolYearSettingsPage } from "./components/SchoolYearSettingsPage";
 import { SlidePresenterModal } from "./components/SlidePresenterModal";
 import { TeachingAssetsHub } from "./components/TeachingAssetsHub";
 import { ThemeDetailPanel } from "./components/ThemeDetailPanel";
@@ -126,7 +126,6 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
 
   const [createThemeScheduled, setCreateThemeScheduled] = useState<boolean | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [pwaState, setPwaState] = useState<PwaState>(() => studioPwa.getState());
@@ -467,9 +466,15 @@ export const App: React.FC = () => {
             section={section}
             onSelectSection={setSection}
             mediaFilter={mediaFilter}
-            onSelectMediaFilter={setMediaFilter}
+            onSelectMediaFilter={(filter) => {
+              setMediaFilter(filter);
+              setSection("media");
+            }}
             classroomTab={classroomTab}
-            onSelectClassroomTab={setClassroomTab}
+            onSelectClassroomTab={(tab) => {
+              setClassroomTab(tab);
+              setSection("classroom");
+            }}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
             schoolYear={schoolYear}
@@ -479,7 +484,10 @@ export const App: React.FC = () => {
             assets={assets}
             activeStudentCount={activeStudentCount}
             selection={selection}
-            onSelectNotebookTarget={setSelection}
+            onSelectNotebookTarget={(target) => {
+              setSelection(target);
+              setSection("notebook");
+            }}
             onOpenCreateTheme={(scheduled) => setCreateThemeScheduled(scheduled)}
             onReorderTheme={async (themeId, dir) => {
               await reorderScheduledTheme(userId, themeId, dir, schoolYear, themes, weeks);
@@ -497,7 +505,7 @@ export const App: React.FC = () => {
             }}
             teacherName={profile.teacherName}
             userEmail={session.user.email}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={() => setSection("settings")}
             onSignOut={() => void supabase.auth.signOut()}
           />
         </div>
@@ -514,9 +522,15 @@ export const App: React.FC = () => {
                 section={section}
                 onSelectSection={setSection}
                 mediaFilter={mediaFilter}
-                onSelectMediaFilter={setMediaFilter}
+                onSelectMediaFilter={(filter) => {
+                  setMediaFilter(filter);
+                  setSection("media");
+                }}
                 classroomTab={classroomTab}
-                onSelectClassroomTab={setClassroomTab}
+                onSelectClassroomTab={(tab) => {
+                  setClassroomTab(tab);
+                  setSection("classroom");
+                }}
                 onCloseDrawer={() => setMobileSidebarOpen(false)}
                 schoolYear={schoolYear}
                 themes={themes}
@@ -525,7 +539,10 @@ export const App: React.FC = () => {
                 assets={assets}
                 activeStudentCount={activeStudentCount}
                 selection={selection}
-                onSelectNotebookTarget={setSelection}
+                onSelectNotebookTarget={(target) => {
+                  setSelection(target);
+                  setSection("notebook");
+                }}
                 onOpenCreateTheme={(scheduled) => {
                   setMobileSidebarOpen(false);
                   setCreateThemeScheduled(scheduled);
@@ -546,7 +563,7 @@ export const App: React.FC = () => {
                 }}
                 teacherName={profile.teacherName}
                 userEmail={session.user.email}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSettings={() => setSection("settings")}
                 onSignOut={() => void supabase.auth.signOut()}
               />
             </div>
@@ -764,7 +781,7 @@ export const App: React.FC = () => {
               onLaunchWorksheet={(a) => setActiveWorksheetAsset(a)}
             />
           </main>
-        ) : (
+        ) : section === "classroom" ? (
           <main className="flex-1 min-w-0 overflow-y-auto">
             <ClassroomHub
               profile={profile}
@@ -905,7 +922,22 @@ export const App: React.FC = () => {
             }}
           />
           </main>
-        )}
+        ) : section === "settings" ? (
+          <main className="flex-1 min-w-0 overflow-y-auto">
+            <SchoolYearSettingsPage
+              profile={profile}
+              schoolYear={schoolYear}
+              onSave={async (nextProfile, nextYear) => {
+                await saveProfile(userId, nextProfile);
+                if (nextYear) {
+                  await saveSchoolYearAndRecalculate(userId, nextYear, themes, weeks);
+                }
+                await refreshWorkspace();
+                showToast("Đã lưu thông tin lớp và tự động tính lại lịch 35 tuần!");
+              }}
+            />
+          </main>
+        ) : null}
       </div>
 
       {/* Trình chơi Trò chơi 12 chặng toàn màn hình (Code-split lazy load) */}
@@ -1039,22 +1071,6 @@ export const App: React.FC = () => {
             await refreshWorkspace();
             setSelection({ kind: "theme", themeId: newId });
             showToast(`Đã tạo chủ đề "${form.themeName}".`);
-          }}
-        />
-      )}
-
-      {settingsOpen && (
-        <SchoolYearModal
-          profile={profile}
-          schoolYear={schoolYear}
-          onClose={() => setSettingsOpen(false)}
-          onSave={async (nextProfile, nextYear) => {
-            await saveProfile(userId, nextProfile);
-            if (nextYear) {
-              await saveSchoolYearAndRecalculate(userId, nextYear, themes, weeks);
-            }
-            await refreshWorkspace();
-            showToast("Đã lưu thông tin lớp và tự động tính lại lịch 35 tuần!");
           }}
         />
       )}
