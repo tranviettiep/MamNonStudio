@@ -470,7 +470,15 @@ export type WeightStatus = z.infer<typeof WeightStatusSchema>;
 export const HeightStatusSchema = z.enum(["normal", "stunted", "none"]);
 export type HeightStatus = z.infer<typeof HeightStatusSchema>;
 
-export const BmiStatusSchema = z.enum(["normal", "overweight", "obese"]);
+export const BmiStatusSchema = z.enum([
+  "severely_wasted",
+  "wasted",
+  "normal",
+  "risk_overweight",
+  "overweight",
+  "obese",
+  "none",
+]);
 export type BmiStatus = z.infer<typeof BmiStatusSchema>;
 
 export const HealthCheckRoundSchema = z.object({

@@ -8,7 +8,13 @@ import {
   parseClassroomExcelBuffer,
   summarizeHealthRound,
 } from "../classroom-excel.js";
-import { calculateCompletedAgeMonths, classifyChildGrowthWho } from "../who-growth.js";
+import {
+  bmiStatusLabelVi,
+  buildBmiParentGuidance,
+  calculateCompletedAgeMonths,
+  classifyChildGrowthWho,
+  getWhoBmiThresholds,
+} from "../who-growth.js";
 import {
   DEFAULT_CLASS_PROFILE,
   type AttendanceRecord,
@@ -69,7 +75,7 @@ describe("who-growth (Chuẩn WHO 2006/2007 khớp dữ liệu đối chiếu 5A
     expect(vuong.heightStatus).toBe("normal");
     expect(vuong.bmiStatus).toBe("overweight");
 
-    // 5 & 6. Bình thường (<60m và >=60m nữ)
+    // 5. Nguy cơ thừa cân (<60m nữ: BMI 17.09, BAZ ~ +1.14): weightStatus vẫn "normal" trên sổ hành chính, bmiStatus="risk_overweight"
     const duong = classifyChildGrowthWho({
       gender: "nu",
       birthDate: "2021-10-28",
@@ -79,8 +85,12 @@ describe("who-growth (Chuẩn WHO 2006/2007 khớp dữ liệu đối chiếu 5A
     });
     expect(duong.weightStatus).toBe("normal");
     expect(duong.heightStatus).toBe("normal");
-    expect(duong.bmiStatus).toBe("normal");
+    expect(duong.bmiStatus).toBe("risk_overweight");
+    expect(duong.bmiZScore).not.toBeNull();
+    expect(duong.bmiZScore!).toBeGreaterThan(1);
+    expect(duong.bmiZScore!).toBeLessThanOrEqual(2);
 
+    // 6. Bình thường (>=60m nữ)
     const uyen = classifyChildGrowthWho({
       gender: "nu",
       birthDate: "2021-02-19",
@@ -91,6 +101,63 @@ describe("who-growth (Chuẩn WHO 2006/2007 khớp dữ liệu đối chiếu 5A
     expect(uyen.weightStatus).toBe("normal");
     expect(uyen.heightStatus).toBe("normal");
     expect(uyen.bmiStatus).toBe("normal");
+  });
+
+  it("phân loại đầy đủ 6 mức BMI (Gầy còm nặng, Gầy còm, Bình thường, Nguy cơ TC, Thừa cân, Béo phì) và sinh gợi ý phụ huynh", () => {
+    // Gầy còm nặng (< -3SD, nam 48 tháng, BMI ~ 11.8)
+    const severe = classifyChildGrowthWho({
+      gender: "nam",
+      birthDate: "2022-09-20",
+      checkDate,
+      weightKg: 11.8,
+      heightCm: 100,
+    });
+    expect(severe.bmiStatus).toBe("severely_wasted");
+    expect(severe.bmiZScore!).toBeLessThan(-3);
+
+    // Gầy còm (-3SD <= BAZ < -2SD, nam 48 tháng, BMI = 12.7)
+    const wasted = classifyChildGrowthWho({
+      gender: "nam",
+      birthDate: "2022-09-20",
+      checkDate,
+      weightKg: 12.7,
+      heightCm: 100,
+    });
+    expect(wasted.bmiStatus).toBe("wasted");
+    expect(wasted.bmiZScore!).toBeGreaterThanOrEqual(-3);
+    expect(wasted.bmiZScore!).toBeLessThan(-2);
+
+    // Béo phì (>= 60 tháng nam, > +2SD, BMI = 19.5)
+    const obese = classifyChildGrowthWho({
+      gender: "nam",
+      birthDate: "2021-03-20",
+      checkDate,
+      weightKg: 23.6,
+      heightCm: 110,
+    });
+    expect(obese.bmiStatus).toBe("obese");
+    expect(obese.weightStatus).toBe("none");
+    expect(obese.bmiZScore!).toBeGreaterThan(2);
+
+    // Kiểm tra ngưỡng tham chiếu và câu gợi ý gửi phụ huynh
+    const thresholds = getWhoBmiThresholds("nam", 48);
+    expect(thresholds.normalMin).toBeLessThan(thresholds.median);
+    expect(thresholds.median).toBeLessThan(thresholds.normalMax);
+
+    const guidance = buildBmiParentGuidance({
+      studentName: "Bé Minh",
+      weightKg: 12.7,
+      heightCm: 100,
+      ageMonths: 48,
+      bmi: wasted.bmi,
+      bmiZScore: wasted.bmiZScore,
+      bmiStatus: wasted.bmiStatus,
+      bmiThresholds: wasted.bmiThresholds,
+      deltaBmi: -0.35,
+    });
+    expect(guidance).toContain("Bé Minh");
+    expect(guidance).toContain(bmiStatusLabelVi("wasted"));
+    expect(guidance).toContain("-0.35");
   });
 
   it("tính đúng số tháng tuổi tròn (completed months) theo ngày cân đo", () => {
@@ -240,8 +307,10 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
 
     const summary = summarizeHealthRound(students, measurements);
     expect(summary.measuredCount).toBe(2);
+    expect(summary.bmiMeasuredCount).toBe(2);
     expect(summary.underweight).toBe(1);
     expect(summary.stunted).toBe(1);
+    expect(summary.bmiNormal).toBe(1);
     expect(summary.overweight).toBe(1);
     expect(summary.pct.overweight).toBe(50);
 
@@ -256,15 +325,37 @@ describe("classroom-excel (Ma trận công ăn tháng, cân đo & round-trip .xl
         teacherName: "Phạm Thị Mơ",
       },
       schoolYearName: "2026-2027",
+      previousMeasurements: [
+        {
+          roundId: "r0",
+          studentId: "s1",
+          weightKg: 22,
+          heightCm: 111,
+          weightStatus: "none",
+          heightStatus: "normal",
+          bmiStatus: "overweight",
+          manualOverride: false,
+          note: "",
+        },
+      ],
+      previousRoundNumber: 0,
     });
 
-    // Kiểm tra cột Tháng tuổi trong file Excel xuất ra
+    // Kiểm tra Sheet 1 (13 cột hành chính) và Sheet 2 ("Đánh giá BMI")
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+    expect(wb.worksheets.length).toBe(2);
     const ws = wb.worksheets[0];
     expect(ws.getCell("D8").value).toBe("Tháng tuổi");
     expect(ws.getCell("D11").value).toBe(66);
     expect(ws.getCell("D12").value).toBe(61);
+
+    const wsBmi = wb.worksheets[1];
+    expect(wsBmi.name).toBe("Đánh giá BMI");
+    expect(wsBmi.getCell("H8").value).toBe("Chỉ số BMI");
+    expect(wsBmi.getCell("K9").value).toBe("Thừa cân");
+    expect(wsBmi.getCell("K10").value).toBe("Bình thường");
+    expect(String(wsBmi.getCell("L9").value)).toContain("+0.48");
 
     const parsed = await parseClassroomExcelBuffer(buf);
     expect(parsed.kind).toBe("health_check");

@@ -12,7 +12,12 @@ import {
   type StudentGender,
   type WeightStatus,
 } from "./types.js";
-import { calculateCompletedAgeMonths } from "./who-growth.js";
+import {
+  bmiStatusLabelVi,
+  calculateBmi,
+  calculateCompletedAgeMonths,
+  classifyChildGrowthWho,
+} from "./who-growth.js";
 
 async function loadExcelJs(): Promise<typeof ExcelJSType> {
   const mod = (await import("exceljs")) as { default?: typeof ExcelJSType } & typeof ExcelJSType;
@@ -148,10 +153,15 @@ export function buildMonthlyMealMatrix(params: {
 export interface HealthRoundSummary {
   totalActive: number;
   measuredCount: number;
+  bmiMeasuredCount: number;
   weightNormal: number;
   underweight: number;
   heightNormal: number;
   stunted: number;
+  severelyWasted: number;
+  wasted: number;
+  bmiNormal: number;
+  riskOverweight: number;
   overweight: number;
   obese: number;
   pct: {
@@ -159,6 +169,10 @@ export interface HealthRoundSummary {
     underweight: number;
     heightNormal: number;
     stunted: number;
+    severelyWasted: number;
+    wasted: number;
+    bmiNormal: number;
+    riskOverweight: number;
     overweight: number;
     obese: number;
   };
@@ -170,38 +184,62 @@ export function summarizeHealthRound(
 ): HealthRoundSummary {
   const activeIds = new Set(students.filter((s) => s.isActive).map((s) => s.id));
   let measuredCount = 0;
+  let bmiMeasuredCount = 0;
   let weightNormal = 0;
   let underweight = 0;
   let heightNormal = 0;
   let stunted = 0;
+  let severelyWasted = 0;
+  let wasted = 0;
+  let bmiNormal = 0;
+  let riskOverweight = 0;
   let overweight = 0;
   let obese = 0;
 
   for (const m of measurements) {
     if (!activeIds.has(m.studentId)) continue;
-    const hasData =
-      (typeof m.weightKg === "number" && m.weightKg > 0) ||
-      (typeof m.heightCm === "number" && m.heightCm > 0);
+    const hasWeight = typeof m.weightKg === "number" && m.weightKg > 0;
+    const hasHeight = typeof m.heightCm === "number" && m.heightCm > 0;
+    const hasData = hasWeight || hasHeight;
     if (!hasData) continue;
     measuredCount += 1;
     if (m.weightStatus === "normal") weightNormal += 1;
     if (m.weightStatus === "underweight") underweight += 1;
     if (m.heightStatus === "normal") heightNormal += 1;
     if (m.heightStatus === "stunted") stunted += 1;
-    if (m.bmiStatus === "overweight") overweight += 1;
-    if (m.bmiStatus === "obese") obese += 1;
+
+    const hasBmiData =
+      (hasWeight && hasHeight) ||
+      (m.bmiStatus !== "none" && m.bmiStatus !== "normal");
+    if (hasBmiData && m.bmiStatus !== "none") {
+      bmiMeasuredCount += 1;
+      if (m.bmiStatus === "severely_wasted") severelyWasted += 1;
+      else if (m.bmiStatus === "wasted") wasted += 1;
+      else if (m.bmiStatus === "normal") bmiNormal += 1;
+      else if (m.bmiStatus === "risk_overweight") riskOverweight += 1;
+      else if (m.bmiStatus === "overweight") overweight += 1;
+      else if (m.bmiStatus === "obese") obese += 1;
+    }
   }
 
   const ratio = (n: number) =>
     measuredCount > 0 ? Number(((n / measuredCount) * 100).toFixed(1)) : 0;
+  const bmiDenom = bmiMeasuredCount > 0 ? bmiMeasuredCount : measuredCount;
+  const bmiRatio = (n: number) =>
+    bmiDenom > 0 ? Number(((n / bmiDenom) * 100).toFixed(1)) : 0;
 
   return {
     totalActive: activeIds.size,
     measuredCount,
+    bmiMeasuredCount,
     weightNormal,
     underweight,
     heightNormal,
     stunted,
+    severelyWasted,
+    wasted,
+    bmiNormal,
+    riskOverweight,
     overweight,
     obese,
     pct: {
@@ -209,6 +247,10 @@ export function summarizeHealthRound(
       underweight: ratio(underweight),
       heightNormal: ratio(heightNormal),
       stunted: ratio(stunted),
+      severelyWasted: bmiRatio(severelyWasted),
+      wasted: bmiRatio(wasted),
+      bmiNormal: bmiRatio(bmiNormal),
+      riskOverweight: bmiRatio(riskOverweight),
       overweight: ratio(overweight),
       obese: ratio(obese),
     },
@@ -428,8 +470,29 @@ export async function buildMonthlyAttendanceXlsxBlob(params: {
   });
 }
 
+function bmiStatusExcelFillArgb(status: BmiStatus): string | null {
+  switch (status) {
+    case "severely_wasted":
+      return "FFFEE2E2"; // rose-100
+    case "wasted":
+      return "FFFFEDD5"; // orange-100
+    case "normal":
+      return "FFDCFCE7"; // green-100
+    case "risk_overweight":
+      return "FFFEF9C3"; // yellow-100
+    case "overweight":
+      return "FFEDE9FE"; // violet-100
+    case "obese":
+      return "FFFCE7F3"; // pink-100
+    default:
+      return null;
+  }
+}
+
 /**
- * Xuất Excel Bảng Kết Quả Cân Đo Sức Khỏe chuẩn đúng mẫu lớp 5A4 (`5A4 LẦN 1`)
+ * Xuất Excel Bảng Kết Quả Cân Đo Sức Khỏe:
+ * - Sheet 1 (`<LỚP> LẦN <N>`): giữ nguyên mẫu 13 cột hành chính chuẩn sổ cân đo.
+ * - Sheet 2 (`Đánh giá BMI`): bảng phân tích BMI-for-age WHO 2006/2007 chi tiết + tổng hợp 6 mức.
  */
 export async function buildHealthCheckXlsxBuffer(params: {
   round: HealthCheckRound;
@@ -437,9 +500,19 @@ export async function buildHealthCheckXlsxBuffer(params: {
   measurements: HealthMeasurement[];
   profile: ClassProfile;
   schoolYearName: string;
+  previousMeasurements?: HealthMeasurement[];
+  previousRoundNumber?: number;
 }): Promise<Uint8Array> {
   const ExcelJS = await loadExcelJs();
-  const { round, students, measurements, profile, schoolYearName } = params;
+  const {
+    round,
+    students,
+    measurements,
+    profile,
+    schoolYearName,
+    previousMeasurements,
+    previousRoundNumber,
+  } = params;
   const wb = new ExcelJS.Workbook();
   wb.creator = "MamNonStudio";
   wb.created = new Date();
@@ -646,6 +719,237 @@ export async function buildHealthCheckXlsxBuffer(params: {
   ws.getCell(`E${sigNameRowIdx}`).font = { name: "Times New Roman", size: 11, bold: true };
   ws.getCell(`E${sigNameRowIdx}`).alignment = { horizontal: "center", vertical: "middle" };
 
+  // === SHEET 2: ĐÁNH GIÁ CHỈ SỐ BMI THEO TUỔI (WHO 2006/2007) ===
+  const wsBmi = wb.addWorksheet("Đánh giá BMI", {
+    pageSetup: {
+      orientation: "landscape",
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+
+  const bmiWidths = [5.5, 24, 12, 9.5, 8.5, 9.5, 9.5, 10.5, 11, 14, 18, 22];
+  bmiWidths.forEach((w, idx) => {
+    wsBmi.getColumn(idx + 1).width = w;
+  });
+
+  wsBmi.mergeCells("A2:E2");
+  wsBmi.getCell("A2").value = (round.authorityName || "UBND PHƯỜNG / XÃ").toUpperCase();
+  wsBmi.getCell("A2").font = { name: "Times New Roman", size: 11, bold: true };
+  wsBmi.getCell("A2").alignment = { horizontal: "center", vertical: "middle" };
+
+  wsBmi.mergeCells("A3:E3");
+  wsBmi.getCell("A3").value = (profile.schoolName || "TRƯỜNG MẦM NON").toUpperCase();
+  wsBmi.getCell("A3").font = { name: "Times New Roman", size: 11, bold: true };
+  wsBmi.getCell("A3").alignment = { horizontal: "center", vertical: "middle" };
+
+  wsBmi.mergeCells("A5:L5");
+  wsBmi.getCell("A5").value = `BẢNG ĐÁNH GIÁ CHỈ SỐ BMI THEO TUỔI — LẦN ${round.roundNumber}`;
+  wsBmi.getCell("A5").font = { name: "Times New Roman", size: 14, bold: true };
+  wsBmi.getCell("A5").alignment = { horizontal: "center", vertical: "middle" };
+  wsBmi.getRow(5).height = 24;
+
+  wsBmi.mergeCells("A6:L6");
+  wsBmi.getCell("A6").value = `Lớp ${profile.className}${campusPart} - Ngày cân đo: ${formatShortVnDate(round.checkDate)} - Năm học ${schoolYearName} (Chuẩn WHO 2006/2007)`;
+  wsBmi.getCell("A6").font = { name: "Times New Roman", size: 11, italic: true };
+  wsBmi.getCell("A6").alignment = { horizontal: "center", vertical: "middle" };
+  wsBmi.getRow(6).height = 20;
+
+  const bmiHeaders = [
+    "STT",
+    "Họ và tên",
+    "Ngày sinh",
+    "Tháng tuổi",
+    "Giới tính",
+    "Nặng (kg)",
+    "Cao (cm)",
+    "Chỉ số BMI",
+    "Z-score (SD)",
+    "BMI chuẩn theo tuổi",
+    "Phân loại BMI",
+    previousRoundNumber ? `ΔBMI so Lần ${previousRoundNumber} / Ghi chú` : "Ghi chú",
+  ];
+
+  const bmiHeaderRow = wsBmi.getRow(8);
+  bmiHeaderRow.height = 28;
+  bmiHeaders.forEach((h, i) => {
+    const cell = bmiHeaderRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: "Times New Roman", size: 11, bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = THIN_BORDER;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  });
+
+  const prevMeasMap = new Map(
+    (previousMeasurements ?? []).map((pm) => [pm.studentId, pm]),
+  );
+  const bmiStartRow = 9;
+
+  activeStudents.forEach((st, idx) => {
+    const rIdx = bmiStartRow + idx;
+    const row = wsBmi.getRow(rIdx);
+    row.height = 21;
+    const m = measByStudent.get(st.id);
+    const prev = prevMeasMap.get(st.id);
+    const completedAge = calculateCompletedAgeMonths(st.birthDate, round.checkDate);
+    const who = classifyChildGrowthWho({
+      gender: st.gender,
+      birthDate: st.birthDate,
+      checkDate: round.checkDate,
+      weightKg: m?.weightKg ?? null,
+      heightCm: m?.heightCm ?? null,
+    });
+    const effectiveStatus: BmiStatus =
+      m && m.manualOverride
+        ? m.bmiStatus
+        : who.bmi !== null
+          ? who.bmiStatus
+          : m?.bmiStatus ?? "none";
+
+    const prevBmi = prev ? calculateBmi(prev.weightKg, prev.heightCm) : null;
+    const deltaBmi =
+      who.bmi !== null && prevBmi !== null
+        ? Number((who.bmi - prevBmi).toFixed(2))
+        : null;
+
+    row.getCell(1).value = idx + 1;
+    row.getCell(2).value = st.fullName;
+    row.getCell(3).value = formatShortVnDate(st.birthDate);
+    if (completedAge !== null) row.getCell(4).value = completedAge;
+    row.getCell(5).value = st.gender === "nam" ? "Nam" : st.gender === "nu" ? "Nữ" : "";
+
+    if (typeof m?.weightKg === "number" && m.weightKg > 0) {
+      row.getCell(6).value = m.weightKg;
+    }
+    if (typeof m?.heightCm === "number" && m.heightCm > 0) {
+      row.getCell(7).value = m.heightCm;
+    }
+    if (who.bmi !== null) {
+      row.getCell(8).value = {
+        formula: `IF(AND(F${rIdx}>0,G${rIdx}>0),ROUND(F${rIdx}/((G${rIdx}/100)^2),2),"")`,
+        result: who.bmi,
+      };
+      row.getCell(8).numFmt = "0.00";
+    }
+    if (who.bmiZScore !== null) {
+      row.getCell(9).value =
+        who.bmiZScore >= 0 ? `+${who.bmiZScore.toFixed(2)}` : who.bmiZScore.toFixed(2);
+    }
+    if (who.bmiThresholds) {
+      row.getCell(10).value = `${who.bmiThresholds.normalMin.toFixed(1)} – ${who.bmiThresholds.normalMax.toFixed(1)}`;
+    }
+    if (effectiveStatus !== "none") {
+      row.getCell(11).value = bmiStatusLabelVi(effectiveStatus);
+      const fillArgb = bmiStatusExcelFillArgb(effectiveStatus);
+      if (fillArgb) {
+        row.getCell(11).fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: fillArgb },
+        };
+      }
+    }
+
+    const noteParts: string[] = [];
+    if (deltaBmi !== null) {
+      noteParts.push(`${deltaBmi >= 0 ? "+" : ""}${deltaBmi.toFixed(2)}`);
+    }
+    if (m?.note?.trim()) noteParts.push(m.note.trim());
+    row.getCell(12).value = noteParts.join(" | ");
+
+    for (let c = 1; c <= 12; c++) {
+      const cell = row.getCell(c);
+      cell.font = {
+        name: "Times New Roman",
+        size: 11,
+        bold: c === 8 || c === 11,
+      };
+      cell.alignment = {
+        horizontal: c === 2 || c === 12 ? "left" : "center",
+        vertical: "middle",
+        wrapText: c === 12,
+      };
+      cell.border = THIN_BORDER;
+    }
+  });
+
+  const bmiLastRow = Math.max(bmiStartRow, bmiStartRow + activeStudents.length - 1);
+
+  // Bảng tổng hợp 6 mức BMI ở cuối Sheet 2
+  const sumTitleRow = bmiLastRow + 2;
+  wsBmi.mergeCells(`B${sumTitleRow}:E${sumTitleRow}`);
+  wsBmi.getCell(`B${sumTitleRow}`).value = `TỔNG HỢP PHÂN LOẠI BMI (Đã đánh giá BMI: ${summary.bmiMeasuredCount}/${summary.totalActive})`;
+  wsBmi.getCell(`B${sumTitleRow}`).font = { name: "Times New Roman", size: 11, bold: true };
+  wsBmi.getCell(`B${sumTitleRow}`).alignment = { horizontal: "left", vertical: "middle" };
+
+  const sumHeaderIdx = sumTitleRow + 1;
+  wsBmi.mergeCells(`B${sumHeaderIdx}:C${sumHeaderIdx}`);
+  wsBmi.getCell(`B${sumHeaderIdx}`).value = "Mức phân loại BMI";
+  wsBmi.getCell(`D${sumHeaderIdx}`).value = "Số trẻ";
+  wsBmi.getCell(`E${sumHeaderIdx}`).value = "Tỷ lệ (%)";
+  for (const c of [2, 3, 4, 5]) {
+    const cell = wsBmi.getRow(sumHeaderIdx).getCell(c);
+    cell.font = { name: "Times New Roman", size: 11, bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = THIN_BORDER;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  }
+
+  const bmiSummaryItems: Array<{ status: BmiStatus; count: number; pct: number }> = [
+    { status: "severely_wasted", count: summary.severelyWasted, pct: summary.pct.severelyWasted },
+    { status: "wasted", count: summary.wasted, pct: summary.pct.wasted },
+    { status: "normal", count: summary.bmiNormal, pct: summary.pct.bmiNormal },
+    { status: "risk_overweight", count: summary.riskOverweight, pct: summary.pct.riskOverweight },
+    { status: "overweight", count: summary.overweight, pct: summary.pct.overweight },
+    { status: "obese", count: summary.obese, pct: summary.pct.obese },
+  ];
+
+  bmiSummaryItems.forEach((item, i) => {
+    const rIdx = sumHeaderIdx + 1 + i;
+    const label = bmiStatusLabelVi(item.status);
+    wsBmi.mergeCells(`B${rIdx}:C${rIdx}`);
+    wsBmi.getCell(`B${rIdx}`).value = label;
+    wsBmi.getCell(`D${rIdx}`).value = {
+      formula: `COUNTIF(K${bmiStartRow}:K${bmiLastRow},"${label}")`,
+      result: item.count,
+    };
+    wsBmi.getCell(`E${rIdx}`).value = `${item.pct}%`;
+
+    const fillArgb = bmiStatusExcelFillArgb(item.status);
+    for (const c of [2, 3, 4, 5]) {
+      const cell = wsBmi.getRow(rIdx).getCell(c);
+      cell.font = { name: "Times New Roman", size: 11, bold: c === 4 };
+      cell.alignment = { horizontal: c <= 3 ? "left" : "center", vertical: "middle" };
+      cell.border = THIN_BORDER;
+      if (c <= 3 && fillArgb) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fillArgb } };
+      }
+    }
+  });
+
+  // Signature block on Sheet 2 (aligned right alongside summary table)
+  const bmiDateRow = sumHeaderIdx;
+  const bmiSigHeaderRow = sumHeaderIdx + 1;
+  const bmiSigNameRow = bmiSigHeaderRow + 4;
+
+  wsBmi.mergeCells(`H${bmiDateRow}:L${bmiDateRow}`);
+  wsBmi.getCell(`H${bmiDateRow}`).value = `${datePrefix} ${Number(cd)} tháng ${Number(cm)} năm ${cy}`;
+  wsBmi.getCell(`H${bmiDateRow}`).font = { name: "Times New Roman", size: 11, italic: true };
+  wsBmi.getCell(`H${bmiDateRow}`).alignment = { horizontal: "center", vertical: "middle" };
+
+  wsBmi.mergeCells(`H${bmiSigHeaderRow}:L${bmiSigHeaderRow}`);
+  wsBmi.getCell(`H${bmiSigHeaderRow}`).value = "Giáo viên chủ nhiệm";
+  wsBmi.getCell(`H${bmiSigHeaderRow}`).font = { name: "Times New Roman", size: 11, bold: true };
+  wsBmi.getCell(`H${bmiSigHeaderRow}`).alignment = { horizontal: "center", vertical: "middle" };
+
+  wsBmi.mergeCells(`H${bmiSigNameRow}:L${bmiSigNameRow}`);
+  wsBmi.getCell(`H${bmiSigNameRow}`).value = profile.teacherName || "";
+  wsBmi.getCell(`H${bmiSigNameRow}`).font = { name: "Times New Roman", size: 11, bold: true };
+  wsBmi.getCell(`H${bmiSigNameRow}`).alignment = { horizontal: "center", vertical: "middle" };
+
   const buf = await wb.xlsx.writeBuffer();
   return new Uint8Array(buf);
 }
@@ -656,6 +960,8 @@ export async function buildHealthCheckXlsxBlob(params: {
   measurements: HealthMeasurement[];
   profile: ClassProfile;
   schoolYearName: string;
+  previousMeasurements?: HealthMeasurement[];
+  previousRoundNumber?: number;
 }): Promise<Blob> {
   const bytes = await buildHealthCheckXlsxBuffer(params);
   return new Blob([bytes.buffer as ArrayBuffer], {
@@ -1127,7 +1433,23 @@ function parseHealthCheckWorksheet(
     const bmiOver = isMarkedX(row.getCell(cols.overweight).value);
     const bmiObese = isMarkedX(row.getCell(cols.obese).value);
 
-    const bmiStatus: BmiStatus = bmiObese ? "obese" : bmiOver ? "overweight" : "normal";
+    let bmiStatus: BmiStatus = "none";
+    if (bmiObese) {
+      bmiStatus = "obese";
+    } else if (bmiOver) {
+      bmiStatus = "overweight";
+    } else if (weightKg && heightCm) {
+      const autoBmi = classifyChildGrowthWho({
+        gender,
+        birthDate,
+        checkDate,
+        weightKg,
+        heightCm,
+      }).bmiStatus;
+      // Tôn trọng Sheet 1 nếu file không đánh dấu Thừa cân / Béo phì
+      bmiStatus =
+        autoBmi === "overweight" || autoBmi === "obese" ? "normal" : autoBmi;
+    }
     const weightStatus: WeightStatus = wUnder
       ? "underweight"
       : wNormal

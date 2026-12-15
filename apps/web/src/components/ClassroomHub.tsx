@@ -141,8 +141,8 @@ const CLASSROOM_TAB_META: Record<ClassroomTab, { title: string; subtitle: string
     subtitle: "Tổng hợp ngày ăn chuẩn, công ăn thừa và báo ăn bếp từng ngày theo đúng mẫu Excel.",
   },
   health: {
-    title: "Cân đo Sức khỏe định kỳ",
-    subtitle: "Theo dõi cân nặng, chiều cao theo từng đợt và tự phân loại chuẩn WHO 2006/2007.",
+    title: "Cân đo Sức khỏe & Đánh giá BMI",
+    subtitle: "Theo dõi cân nặng, chiều cao, chỉ số BMI theo từng đợt và tự phân loại chuẩn WHO 2006/2007.",
   },
   assessments: {
     title: "Đánh giá trẻ",
